@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { formatDateDisplay } from '@/core/date';
+import { theme } from '@/ui/theme';
 
 type GroupedWorksets = Record<string, Record<string, Workset[]>>;
 
@@ -77,7 +78,7 @@ export default function WorkoutDetailScreen() {
         Body weight:{' '}
         {typeof log.bodyWeight === 'number'
           ? formatWeight(log.bodyWeight, settings)
-          : '—'}
+          : '-'}
       </ThemedText>
 
       <View style={styles.section}>
@@ -138,44 +139,44 @@ function formatDistance(value: number, settings: { units: string }): string {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    gap: 12,
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
   section: {
-    marginTop: 12,
-    gap: 8,
+    marginTop: theme.spacing.md,
+    gap: theme.spacing.sm,
   },
   card: {
     borderWidth: 1,
-    borderColor: '#e3e3e3',
-    borderRadius: 12,
-    padding: 12,
-    gap: 8,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.md,
+    gap: theme.spacing.sm,
   },
   exerciseBlock: {
-    gap: 4,
+    gap: theme.spacing.xs,
   },
   setLine: {
-    color: '#6b6b6b',
+    color: theme.colors.mutedText,
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    paddingVertical: 10,
-    borderRadius: 12,
+    borderColor: theme.colors.border,
+    paddingVertical: theme.spacing.sm + 2,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   secondaryButtonText: {
-    color: '#0a7ea4',
+    color: theme.colors.accentBlue,
   },
   dangerButton: {
     borderWidth: 1,
-    borderColor: '#b00020',
-    paddingVertical: 10,
-    borderRadius: 12,
+    borderColor: theme.colors.danger,
+    paddingVertical: theme.spacing.sm + 2,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   dangerText: {
-    color: '#b00020',
+    color: theme.colors.danger,
   },
 });

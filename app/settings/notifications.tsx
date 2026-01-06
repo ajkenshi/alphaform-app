@@ -6,6 +6,7 @@ import type { NotificationTriggerInput } from 'expo-notifications';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppStore } from '@/state/useAppStore';
+import { theme } from '@/ui/theme';
 
 type PermissionState = 'granted' | 'denied' | 'undetermined';
 
@@ -211,47 +212,48 @@ async function getNotificationsModule() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    gap: 12,
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
   card: {
-    gap: 12,
-    padding: 16,
-    borderRadius: 16,
+    gap: theme.spacing.md,
+    padding: theme.spacing.lg,
+    borderRadius: theme.radii.md,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    borderRadius: 12,
-    padding: 12,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.md,
+    color: theme.colors.text,
   },
   inputError: {
-    borderColor: '#c0392b',
+    borderColor: theme.colors.danger,
   },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: theme.spacing.sm,
   },
   primaryButton: {
-    borderRadius: 12,
-    backgroundColor: '#0a7ea4',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.accentBlue,
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
     alignItems: 'center',
   },
   primaryButtonText: {
-    color: '#fff',
+    color: theme.colors.textOnAccent,
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    borderColor: theme.colors.border,
+    paddingVertical: theme.spacing.sm + 2,
+    paddingHorizontal: theme.spacing.lg,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   secondaryButtonText: {
-    color: '#0a7ea4',
+    color: theme.colors.accentBlue,
   },
 });

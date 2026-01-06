@@ -7,6 +7,7 @@ import { sortByDateDesc, todayISO } from '@/core/date';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
+import { theme } from '@/ui/theme';
 
 type RangeKey = '7' | '30' | '90';
 
@@ -158,34 +159,34 @@ function formatSummary(
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    gap: 12,
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: theme.spacing.sm,
   },
   chip: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
+    borderColor: theme.colors.border,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
   },
   chipActive: {
-    borderColor: '#0a7ea4',
-    backgroundColor: 'rgba(10, 126, 164, 0.15)',
+    borderColor: theme.colors.accentBlue,
+    backgroundColor: theme.colors.accentBlueSoft,
   },
   card: {
     borderWidth: 1,
-    borderColor: '#e3e3e3',
-    borderRadius: 12,
-    padding: 12,
-    gap: 6,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.md,
+    gap: theme.spacing.sm,
   },
   section: {
-    marginTop: 12,
-    gap: 8,
+    marginTop: theme.spacing.md,
+    gap: theme.spacing.sm,
   },
 });

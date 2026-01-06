@@ -8,6 +8,7 @@ import { sortByDateDesc, todayISO } from '@/core/date';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
+import { theme } from '@/ui/theme';
 
 export default function MeasurementNewScreen() {
   const router = useRouter();
@@ -174,38 +175,39 @@ export default function MeasurementNewScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    gap: 12,
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    borderRadius: 10,
-    padding: 10,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.sm + 2,
+    color: theme.colors.text,
   },
   grid: {
-    gap: 12,
+    gap: theme.spacing.md,
   },
   field: {
-    gap: 6,
+    gap: theme.spacing.sm,
   },
   primaryButton: {
-    backgroundColor: '#0a7ea4',
-    paddingVertical: 12,
-    borderRadius: 12,
+    backgroundColor: theme.colors.accentBlue,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   primaryButtonText: {
-    color: '#fff',
+    color: theme.colors.textOnAccent,
   },
   dangerButton: {
     borderWidth: 1,
-    borderColor: '#b00020',
-    paddingVertical: 10,
-    borderRadius: 12,
+    borderColor: theme.colors.danger,
+    paddingVertical: theme.spacing.sm + 2,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   dangerText: {
-    color: '#b00020',
+    color: theme.colors.danger,
   },
 });

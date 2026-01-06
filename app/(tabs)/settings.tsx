@@ -1,10 +1,13 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { STORAGE_KEY } from '@/storage/storage';
-import { useAppStore } from '@/state/useAppStore';
+import { useAppStore, useCurrentUser } from '@/state/useAppStore';
+import { theme } from '@/ui/theme';
+import { Screen } from '@/ui/Screen';
+import { GlassCard } from '@/ui/GlassCard';
+import { Pill } from '@/ui/Pill';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -13,153 +16,135 @@ export default function SettingsScreen() {
   const settings = useAppStore((state) => state.data.settings);
   const updateSettings = useAppStore((state) => state.updateSettings);
   const version = useAppStore((state) => state.data.version);
+  const user = useCurrentUser();
 
   if (!hydrated || loading) {
     return (
-      <ThemedView style={styles.container}>
+      <Screen scroll={false}>
         <ThemedText type="subtitle">Loading settings...</ThemedText>
-      </ThemedView>
+      </Screen>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <Screen
+      currentUserName={user?.name}
+      onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
+    >
       <ThemedText type="title">Settings</ThemedText>
+      <ThemedText style={styles.mutedText}>App preferences and account tools.</ThemedText>
 
-      <View style={styles.section}>
+      <GlassCard>
         <ThemedText type="subtitle">Units</ThemedText>
-        <View style={styles.chipRow}>
-          {['imperial', 'metric'].map((unit) => (
-            <Pressable
+        <View style={styles.row}>
+          {(['imperial', 'metric'] as const).map((unit) => (
+            <Pill
               key={unit}
-              onPress={() => updateSettings({ units: unit as 'imperial' | 'metric' })}
-              style={[
-                styles.chip,
-                settings.units === unit ? styles.chipActive : null,
-              ]}>
-              <ThemedText>{unit}</ThemedText>
-            </Pressable>
+              variant={settings.units === unit ? 'active' : 'outline'}
+              onPress={() => updateSettings({ units: unit })}>
+              <ThemedText style={styles.pillText}>{unit}</ThemedText>
+            </Pill>
           ))}
         </View>
-      </View>
+      </GlassCard>
 
-      <View style={styles.section}>
+      <GlassCard>
         <ThemedText type="subtitle">Measurement Unit</ThemedText>
-        <View style={styles.chipRow}>
-          {['in', 'cm'].map((unit) => (
-            <Pressable
+        <View style={styles.row}>
+          {(['in', 'cm'] as const).map((unit) => (
+            <Pill
               key={unit}
-              onPress={() => updateSettings({ measurementUnit: unit as 'in' | 'cm' })}
-              style={[
-                styles.chip,
-                settings.measurementUnit === unit ? styles.chipActive : null,
-              ]}>
-              <ThemedText>{unit}</ThemedText>
-            </Pressable>
+              variant={settings.measurementUnit === unit ? 'active' : 'outline'}
+              onPress={() => updateSettings({ measurementUnit: unit })}>
+              <ThemedText style={styles.pillText}>{unit}</ThemedText>
+            </Pill>
           ))}
         </View>
-      </View>
+      </GlassCard>
 
-      <View style={styles.section}>
+      <GlassCard>
         <ThemedText type="subtitle">Date Format</ThemedText>
-        <View style={styles.chipRow}>
-          {['pretty', 'us', 'eu'].map((fmt) => (
-            <Pressable
+        <View style={styles.row}>
+          {(['pretty', 'us', 'eu'] as const).map((fmt) => (
+            <Pill
               key={fmt}
-              onPress={() => updateSettings({ dateFormat: fmt as 'pretty' | 'us' | 'eu' })}
-              style={[
-                styles.chip,
-                settings.dateFormat === fmt ? styles.chipActive : null,
-              ]}>
-              <ThemedText>{fmt}</ThemedText>
-            </Pressable>
+              variant={settings.dateFormat === fmt ? 'active' : 'outline'}
+              onPress={() => updateSettings({ dateFormat: fmt })}>
+              <ThemedText style={styles.pillText}>{fmt}</ThemedText>
+            </Pill>
           ))}
         </View>
-      </View>
+      </GlassCard>
 
-      <View style={styles.section}>
+      <GlassCard>
         <ThemedText type="subtitle">Weight Precision</ThemedText>
-        <View style={styles.chipRow}>
+        <View style={styles.row}>
           {[0, 1, 2].map((precision) => (
-            <Pressable
+            <Pill
               key={precision}
-              onPress={() => updateSettings({ weightPrecision: precision })}
-              style={[
-                styles.chip,
-                settings.weightPrecision === precision ? styles.chipActive : null,
-              ]}>
-              <ThemedText>{precision}</ThemedText>
-            </Pressable>
+              variant={settings.weightPrecision === precision ? 'active' : 'outline'}
+              onPress={() => updateSettings({ weightPrecision: precision })}>
+              <ThemedText style={styles.pillText}>{precision}</ThemedText>
+            </Pill>
           ))}
         </View>
-      </View>
+      </GlassCard>
 
-      <View style={styles.section}>
-        <ThemedText type="subtitle">Storage</ThemedText>
-        <ThemedText>Key: {STORAGE_KEY}</ThemedText>
-        <ThemedText>Version: {version}</ThemedText>
-      </View>
-
-      <View style={styles.section}>
+      <GlassCard>
         <ThemedText type="subtitle">Profile</ThemedText>
-        <Pressable style={styles.secondaryButton} onPress={() => router.push('/profile' as const)}>
-          <ThemedText style={styles.secondaryButtonText}>Edit Profile</ThemedText>
+        <Pressable style={styles.actionButton} onPress={() => router.push('/profile' as const)}>
+          <ThemedText style={styles.actionText}>Edit Profile</ThemedText>
         </Pressable>
-      </View>
+      </GlassCard>
 
-      <View style={styles.section}>
+      <GlassCard>
         <ThemedText type="subtitle">Notifications</ThemedText>
         <Pressable
-          style={styles.secondaryButton}
+          style={styles.actionButton}
           onPress={() => router.push('/settings/notifications' as const)}>
-          <ThemedText style={styles.secondaryButtonText}>Workout Reminder</ThemedText>
+          <ThemedText style={styles.actionText}>Workout Reminder</ThemedText>
         </Pressable>
-      </View>
+      </GlassCard>
 
-      <View style={styles.section}>
+      <GlassCard>
         <ThemedText type="subtitle">Backup</ThemedText>
         <Pressable
-          style={styles.secondaryButton}
+          style={styles.actionButton}
           onPress={() => router.push('/settings/backup' as const)}>
-          <ThemedText style={styles.secondaryButtonText}>Export / Import</ThemedText>
+          <ThemedText style={styles.actionText}>Export / Import</ThemedText>
         </Pressable>
-      </View>
-    </ScrollView>
+      </GlassCard>
+
+      <GlassCard>
+        <ThemedText type="subtitle">Storage</ThemedText>
+        <ThemedText style={styles.mutedText}>Key: {STORAGE_KEY}</ThemedText>
+        <ThemedText style={styles.mutedText}>Version: {version}</ThemedText>
+      </GlassCard>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: 16,
-    gap: 12,
+  mutedText: {
+    color: theme.colors.mutedText,
   },
-  section: {
-    gap: 8,
-  },
-  chipRow: {
+  row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: theme.spacing.sm,
   },
-  chip: {
+  pillText: {
+    color: theme.colors.text,
+    fontSize: 12,
+  },
+  actionButton: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  chipActive: {
-    borderColor: '#0a7ea4',
-    backgroundColor: 'rgba(10, 126, 164, 0.15)',
-  },
-  secondaryButton: {
-    borderWidth: 1,
-    borderColor: '#c7c7c7',
-    paddingVertical: 10,
-    borderRadius: 12,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    paddingVertical: theme.spacing.sm + 2,
     alignItems: 'center',
   },
-  secondaryButtonText: {
-    color: '#0a7ea4',
+  actionText: {
+    color: theme.colors.accentBlue,
   },
 });

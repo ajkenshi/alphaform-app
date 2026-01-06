@@ -1,0 +1,58 @@
+export const theme = {
+  colors: {
+    background: '#050815',
+    surface: '#0b1020',
+    glass: 'rgba(15, 20, 40, 0.92)',
+    border: 'rgba(90, 118, 255, 0.18)',
+    text: '#f5f7ff',
+    mutedText: '#9aa3c0',
+    accentTeal: '#7cffc4',
+    accentTealSoft: 'rgba(124, 255, 196, 0.2)',
+    accentBlue: '#4b8cff',
+    accentBlueSoft: 'rgba(75, 140, 255, 0.2)',
+    danger: '#ff4b6a',
+    textOnAccent: '#050815',
+  },
+  radii: {
+    sm: 12,
+    md: 18,
+    lg: 24,
+  },
+  spacing: {
+    xs: 4,
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 20,
+    xxl: 24,
+  },
+  shadow: {
+    glow: {
+      shadowColor: '#4b8cff',
+      shadowOpacity: 0.35,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 8,
+    },
+    soft: {
+      shadowColor: '#000000',
+      shadowOpacity: 0.7,
+      shadowRadius: 20,
+      shadowOffset: { width: 0, height: 12 },
+      elevation: 12,
+    },
+    chip: {
+      shadowColor: '#000000',
+      shadowOpacity: 0.6,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 8,
+    },
+  },
+  typography: {
+    title: { fontSize: 24, fontWeight: '700', fontFamily: 'Outfit' },
+    subtitle: { fontSize: 18, fontWeight: '600', fontFamily: 'Outfit' },
+    body: { fontSize: 15, fontWeight: '400', fontFamily: 'Outfit' },
+    caption: { fontSize: 13, fontWeight: '400', fontFamily: 'Outfit' },
+  },
+};

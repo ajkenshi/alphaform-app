@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
+import { theme } from '@/ui/theme';
 
 export default function WorkoutTemplatesScreen() {
   const router = useRouter();
@@ -51,24 +52,24 @@ export default function WorkoutTemplatesScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    gap: 12,
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
   card: {
     borderWidth: 1,
-    borderColor: '#e3e3e3',
-    borderRadius: 12,
-    padding: 12,
-    gap: 6,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.md,
+    gap: theme.spacing.sm,
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    paddingVertical: 8,
-    borderRadius: 10,
+    borderColor: theme.colors.border,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   secondaryButtonText: {
-    color: '#0a7ea4',
+    color: theme.colors.accentBlue,
   },
 });

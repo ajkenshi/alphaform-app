@@ -7,6 +7,7 @@ import { normalizeWorkoutLog, normalizeWorkset } from '@/core/validation';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
+import { theme } from '@/ui/theme';
 
 export default function EditWorkoutScreen() {
   const router = useRouter();
@@ -237,62 +238,63 @@ export default function EditWorkoutScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    gap: 12,
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    borderRadius: 10,
-    padding: 10,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.sm + 2,
+    color: theme.colors.text,
   },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: theme.spacing.sm,
   },
   chip: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
+    borderColor: theme.colors.border,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
   },
   chipActive: {
-    borderColor: '#0a7ea4',
-    backgroundColor: 'rgba(10, 126, 164, 0.15)',
+    borderColor: theme.colors.accentBlue,
+    backgroundColor: theme.colors.accentBlueSoft,
   },
   primaryButton: {
-    backgroundColor: '#0a7ea4',
-    paddingVertical: 12,
-    borderRadius: 12,
+    backgroundColor: theme.colors.accentBlue,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   primaryButtonText: {
-    color: '#fff',
+    color: theme.colors.textOnAccent,
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    paddingVertical: 10,
-    borderRadius: 12,
+    borderColor: theme.colors.border,
+    paddingVertical: theme.spacing.sm + 2,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   secondaryButtonText: {
-    color: '#0a7ea4',
+    color: theme.colors.accentBlue,
   },
   section: {
-    marginTop: 12,
-    gap: 8,
+    marginTop: theme.spacing.md,
+    gap: theme.spacing.sm,
   },
   card: {
     borderWidth: 1,
-    borderColor: '#e3e3e3',
-    borderRadius: 12,
-    padding: 12,
-    gap: 6,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.md,
+    gap: theme.spacing.sm,
   },
   dangerText: {
-    color: '#b00020',
+    color: theme.colors.danger,
   },
 });

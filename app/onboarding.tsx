@@ -6,6 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { sanitizeText, toNumberSafe } from '@/core/validation';
 import { useAppStore } from '@/state/useAppStore';
+import { theme } from '@/ui/theme';
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -132,29 +133,30 @@ export default function OnboardingScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    gap: 12,
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    borderRadius: 10,
-    padding: 10,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.sm + 2,
+    color: theme.colors.text,
   },
   row: {
     flexDirection: 'row',
-    gap: 12,
+    gap: theme.spacing.md,
   },
   halfInput: {
     flex: 1,
   },
   primaryButton: {
-    backgroundColor: '#0a7ea4',
-    paddingVertical: 12,
-    borderRadius: 12,
+    backgroundColor: theme.colors.accentBlue,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   primaryButtonText: {
-    color: '#fff',
+    color: theme.colors.textOnAccent,
   },
 });

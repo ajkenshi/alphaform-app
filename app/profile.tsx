@@ -6,6 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { sanitizeText, toNumberSafe } from '@/core/validation';
 import { useAppStore, useCurrentUser, useCurrentUserId } from '@/state/useAppStore';
+import { theme } from '@/ui/theme';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -169,53 +170,54 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    gap: 12,
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    borderRadius: 10,
-    padding: 10,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.sm + 2,
+    color: theme.colors.text,
   },
   row: {
     flexDirection: 'row',
-    gap: 12,
+    gap: theme.spacing.md,
   },
   halfInput: {
     flex: 1,
   },
   primaryButton: {
-    backgroundColor: '#0a7ea4',
-    paddingVertical: 12,
-    borderRadius: 12,
+    backgroundColor: theme.colors.accentBlue,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   primaryButtonText: {
-    color: '#fff',
+    color: theme.colors.textOnAccent,
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    paddingVertical: 10,
-    borderRadius: 12,
+    borderColor: theme.colors.border,
+    paddingVertical: theme.spacing.sm + 2,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   secondaryButtonText: {
-    color: '#0a7ea4',
+    color: theme.colors.accentBlue,
   },
   section: {
-    marginTop: 12,
-    gap: 8,
+    marginTop: theme.spacing.md,
+    gap: theme.spacing.sm,
   },
   dangerButton: {
     borderWidth: 1,
-    borderColor: '#b00020',
-    paddingVertical: 10,
-    borderRadius: 12,
+    borderColor: theme.colors.danger,
+    paddingVertical: theme.spacing.sm + 2,
+    borderRadius: theme.radii.sm,
     alignItems: 'center',
   },
   dangerText: {
-    color: '#b00020',
+    color: theme.colors.danger,
   },
 });

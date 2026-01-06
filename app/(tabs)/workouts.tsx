@@ -1,12 +1,15 @@
 import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
-import { formatDateDisplay, sortByDateDesc } from '@/core/date';
+import { theme } from '@/ui/theme';
+import { Screen } from '@/ui/Screen';
+import { GlassCard } from '@/ui/GlassCard';
+import { Pill } from '@/ui/Pill';
+import { PrimaryButton } from '@/ui/PrimaryButton';
 
 export default function WorkoutsScreen() {
   const router = useRouter();
@@ -16,105 +19,134 @@ export default function WorkoutsScreen() {
   const settings = useAppStore((state) => state.data.settings);
   const currentUser = useCurrentUser();
 
-  const logs = useMemo(() => {
-    if (!currentUser?.logs) return [];
-    return sortByDateDesc(currentUser.logs);
-  }, [currentUser]);
-
   if (!hydrated || loading) {
     return (
-      <ThemedView style={styles.container}>
+      <Screen currentUserName={currentUser?.name} scroll={false}>
         <ThemedText type="subtitle">Loading workouts...</ThemedText>
-      </ThemedView>
+      </Screen>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <Screen
+      currentUserName={currentUser?.name}
+      onUserPress={() => router.push(currentUser ? '/profile' : '/onboarding')}
+      onNewPress={() => router.push('/workout/new' as Href)}>
       <ThemedText type="title">Workouts</ThemedText>
-      <View style={styles.headerRow}>
-        <ThemedText type="subtitle">
-          {currentUser ? `Current user: ${currentUser.name}` : 'No user selected'}
-        </ThemedText>
-        {!currentUser ? (
-          <Pressable style={styles.secondaryButton} onPress={() => void createUser('AJ')}>
-            <ThemedText style={styles.secondaryButtonText}>Create User</ThemedText>
-          </Pressable>
-        ) : null}
-      </View>
+      <ThemedText style={styles.mutedText}>
+        Log your sessions and review your complete workout history.
+      </ThemedText>
 
-      <Pressable
-        style={styles.primaryButton}
-        onPress={() => router.push('/workout/new' as Href)}>
-        <ThemedText style={styles.primaryButtonText}>New Workout</ThemedText>
-      </Pressable>
+      {!currentUser ? (
+        <GlassCard>
+          <ThemedText type="subtitle">Create your character</ThemedText>
+          <ThemedText style={styles.mutedText}>
+            Add a character to start logging workouts.
+          </ThemedText>
+          <PrimaryButton title="Create User" onPress={() => void createUser('AJ')} />
+        </GlassCard>
+      ) : (
+        <>
+          <GlassCard variant="elevated">
+            <View style={styles.cardHeader}>
+              <View>
+                <ThemedText type="subtitle">Start a workout</ThemedText>
+                <ThemedText style={styles.mutedText}>
+                  Choose a new session, a template, or open history.
+                </ThemedText>
+              </View>
+              <Pill variant="active">
+                <ThemedText style={styles.pillText}>Quick start</ThemedText>
+              </Pill>
+            </View>
 
-      <View style={styles.section}>
-        <ThemedText type="subtitle">Workout logs</ThemedText>
-        {!currentUser ? (
-          <ThemedText>Add a user to see workouts.</ThemedText>
-        ) : logs.length === 0 ? (
-          <ThemedText>No workouts yet.</ThemedText>
-        ) : (
-          logs.map((log) => (
-            <Pressable
-              key={`${log.date}-${log.name}`}
-              style={styles.card}
-              onPress={() =>
-                router.push({ pathname: '/workout/[date]', params: { date: log.date } } as Href)
-              }>
-              <ThemedText type="defaultSemiBold">
-                {formatDateDisplay(log.date, settings)}
+            <View style={styles.innerCard}>
+              <ThemedText type="defaultSemiBold">New workout</ThemedText>
+              <ThemedText style={styles.mutedText}>Build your session from scratch.</ThemedText>
+              <PrimaryButton
+                title="Start"
+                onPress={() => router.push('/workout/new' as Href)}
+              />
+            </View>
+
+            <View style={styles.innerCard}>
+              <ThemedText type="defaultSemiBold">Template workout</ThemedText>
+              <ThemedText style={styles.mutedText}>Load a prebuilt routine.</ThemedText>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => router.push('/workout/templates' as const)}>
+                <ThemedText style={styles.secondaryButtonText}>Select a template</ThemedText>
+              </Pressable>
+              <View style={styles.row}>
+                <Pressable
+                  style={[styles.secondaryButton, styles.halfButton]}
+                  onPress={() => router.push('/workout/templates' as const)}>
+                  <ThemedText style={styles.secondaryButtonText}>Use template</ThemedText>
+                </Pressable>
+                <Pressable
+                  style={[styles.secondaryButton, styles.halfButton]}
+                  onPress={() => router.push('/workout/templates' as const)}>
+                  <ThemedText style={styles.secondaryButtonText}>My Templates</ThemedText>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.innerCard}>
+              <ThemedText type="defaultSemiBold">Schedule training</ThemedText>
+              <ThemedText style={styles.mutedText}>
+                Plan your week with a repeating workout.
               </ThemedText>
-              <ThemedText>{log.name || 'Workout'}</ThemedText>
-              <ThemedText>{log.worksets.length} sets</ThemedText>
-            </Pressable>
-          ))
-        )}
-      </View>
-    </ScrollView>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => Alert.alert('Coming soon', 'Scheduling will be available soon.')}>
+                <ThemedText style={styles.secondaryButtonText}>Add to schedule</ThemedText>
+              </Pressable>
+            </View>
+          </GlassCard>
+        </>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: 16,
-    gap: 12,
+  mutedText: {
+    color: theme.colors.mutedText,
   },
-  primaryButton: {
-    backgroundColor: '#0a7ea4',
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  primaryButtonText: {
-    color: '#fff',
+  pillText: {
+    color: theme.colors.text,
+    fontSize: 12,
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: '#c7c7c7',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    borderColor: theme.colors.border,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.radii.sm,
+    alignItems: 'center',
   },
   secondaryButtonText: {
-    color: '#0a7ea4',
+    color: theme.colors.accentBlue,
   },
-  section: {
-    marginTop: 12,
-    gap: 8,
-  },
-  headerRow: {
+  cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 12,
+    gap: theme.spacing.md,
   },
-  card: {
+  innerCard: {
     borderWidth: 1,
-    borderColor: '#e3e3e3',
-    borderRadius: 12,
-    padding: 12,
-    gap: 4,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.md,
+    gap: theme.spacing.sm,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+  },
+  row: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+  },
+  halfButton: {
+    flex: 1,
   },
 });

@@ -5,25 +5,24 @@
 
 import { Platform } from 'react-native';
 
-const tintColorLight = '#0a7ea4';
-const tintColorDark = '#fff';
+import { theme } from '@/ui/theme';
 
 export const Colors = {
   light: {
-    text: '#11181C',
-    background: '#fff',
-    tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
-    tabIconSelected: tintColorLight,
+    text: theme.colors.text,
+    background: theme.colors.background,
+    tint: theme.colors.accentBlue,
+    icon: theme.colors.mutedText,
+    tabIconDefault: theme.colors.mutedText,
+    tabIconSelected: theme.colors.accentBlue,
   },
   dark: {
-    text: '#ECEDEE',
-    background: '#151718',
-    tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
+    text: theme.colors.text,
+    background: theme.colors.background,
+    tint: theme.colors.accentBlue,
+    icon: theme.colors.mutedText,
+    tabIconDefault: theme.colors.mutedText,
+    tabIconSelected: theme.colors.accentBlue,
   },
 };
 

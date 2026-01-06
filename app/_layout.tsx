@@ -8,6 +8,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAppStore } from '@/state/useAppStore';
 import { ThemedText } from '@/components/themed-text';
+import { theme } from '@/ui/theme';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -66,18 +67,18 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    padding: 24,
+    gap: theme.spacing.md,
+    padding: theme.spacing.xxl,
   },
   retryButton: {
-    marginTop: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
+    marginTop: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.sm + 2,
+    borderRadius: theme.radii.sm,
     borderWidth: 1,
-    borderColor: '#c7c7c7',
+    borderColor: theme.colors.border,
   },
   retryText: {
-    color: '#0a7ea4',
+    color: theme.colors.accentBlue,
   },
 });
