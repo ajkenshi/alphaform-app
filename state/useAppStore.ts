@@ -1,114 +1,125 @@
 import { create } from 'zustand';
 
-import type { AppData, AppSettings, MeasurementEntry, UserProfile, WorkoutLog } from '@/core/types';
+import type { AppData, MeasurementLog, User, WorkoutLog } from '@/core/models';
 import {
-  addLogToUser,
-  createUser,
-  deleteLogFromUser,
-  deleteMeasurementLog,
-  getCurrentUser,
+  addOrMergeWorkoutLog,
+  createUser as storageCreateUser,
+  getCurrentUser as storageGetCurrentUser,
+  getDefaultData,
   loadData,
+  resetData,
   saveData,
-  setCurrentUser,
+  setCurrentUser as storageSetCurrentUser,
   upsertMeasurementLog,
-  updateAppSettings,
 } from '@/storage/storage';
 
 type StoreState = {
-  data: AppData;
-  initialized: boolean;
+  hydrated: boolean;
+  loading: boolean;
   error: string | null;
-  initialize: () => Promise<void>;
-  ensureCurrentUser: () => Promise<void>;
-  getCurrentUser: () => UserProfile | null;
-  setCurrentUser: (userId: string) => Promise<void>;
+  data: AppData;
+  hydrate: () => Promise<void>;
+  persist: () => Promise<void>;
+  reset: () => Promise<void>;
+  createUser: (name: string, extras?: Partial<User>) => Promise<void>;
+  selectUser: (userId: string) => Promise<void>;
   addWorkoutLog: (log: WorkoutLog) => Promise<void>;
-  deleteWorkoutLog: (date: string) => Promise<void>;
-  upsertMeasurement: (entry: MeasurementEntry) => Promise<void>;
+  upsertMeasurement: (entry: MeasurementLog) => Promise<void>;
   deleteMeasurement: (date: string) => Promise<void>;
-  updateSettings: (updates: Partial<AppSettings>) => Promise<void>;
+  updateSettings: (updates: Partial<AppData['settings']>) => Promise<void>;
 };
 
-const emptyData: AppData = {
-  version: 1,
-  users: {},
-  currentUserId: null,
-  settings: {
-    units: 'imperial',
-    dateFormat: 'pretty',
-    weightPrecision: 1,
-    measurementUnit: 'in',
-  },
-};
+const emptyData = getDefaultData();
 
 export const useAppStore = create<StoreState>((set, get) => ({
-  data: emptyData,
-  initialized: false,
+  hydrated: false,
+  loading: false,
   error: null,
-  initialize: async () => {
-    if (get().initialized) return;
+  data: emptyData,
+  hydrate: async () => {
+    if (get().hydrated || get().loading) return;
+    set({ loading: true, error: null });
     try {
-      const data = await loadData();
-      set({ data, initialized: true, error: null });
+      let data = await loadData();
+      if (!data.currentUserId || !data.users[data.currentUserId]) {
+        const userIds = Object.keys(data.users || {});
+        if (userIds.length) {
+          data = storageSetCurrentUser(data, userIds[0]);
+        } else {
+          const created = storageCreateUser(data, 'User', { units: data.settings.units });
+          data = created.data;
+        }
+        await saveData(data);
+      }
+      set({ data, hydrated: true, loading: false });
     } catch (error) {
-      console.error('Failed to initialize store:', error);
-      set({ initialized: true, error: 'Failed to load data' });
+      console.error('Failed to hydrate store:', error);
+      set({ hydrated: true, loading: false, error: 'Failed to load data' });
     }
   },
-  ensureCurrentUser: async () => {
+  persist: async () => {
     const { data } = get();
-    if (data.currentUserId && data.users[data.currentUserId]) return;
-
-    const userIds = Object.keys(data.users || {});
-    if (userIds.length) {
-      data.currentUserId = userIds[0];
-      await saveData(data);
-      set({ data: { ...data } });
-      return;
-    }
-
-    await createUser(data, { name: 'User', units: data.settings.units });
-    set({ data: { ...data } });
+    await saveData(data);
   },
-  getCurrentUser: () => {
-    return getCurrentUser(get().data);
+  reset: async () => {
+    await resetData();
+    const data = getDefaultData();
+    await saveData(data);
+    set({ data, hydrated: true, loading: false, error: null });
   },
-  setCurrentUser: async (userId) => {
+  createUser: async (name, extras) => {
     const { data } = get();
-    await setCurrentUser(data, userId);
-    set({ data: { ...data } });
+    const created = storageCreateUser(data, name, extras);
+    await saveData(created.data);
+    set({ data: created.data });
+  },
+  selectUser: async (userId) => {
+    const { data } = get();
+    const nextData = storageSetCurrentUser(data, userId);
+    await saveData(nextData);
+    set({ data: nextData });
   },
   addWorkoutLog: async (log) => {
     const { data } = get();
-    const user = getCurrentUser(data);
-    if (!user) return;
-    await addLogToUser(data, user.id, log);
-    set({ data: { ...data } });
-  },
-  deleteWorkoutLog: async (date) => {
-    const { data } = get();
-    const user = getCurrentUser(data);
-    if (!user) return;
-    await deleteLogFromUser(data, user.id, date);
-    set({ data: { ...data } });
+    const nextData = addOrMergeWorkoutLog(data, log);
+    await saveData(nextData);
+    set({ data: nextData });
   },
   upsertMeasurement: async (entry) => {
     const { data } = get();
-    const user = getCurrentUser(data);
-    if (!user) return;
-    await upsertMeasurementLog(data, user.id, entry);
-    set({ data: { ...data } });
+    const nextData = upsertMeasurementLog(data, entry);
+    await saveData(nextData);
+    set({ data: nextData });
   },
   deleteMeasurement: async (date) => {
     const { data } = get();
-    const user = getCurrentUser(data);
+    const user = storageGetCurrentUser(data);
     if (!user) return;
-    await deleteMeasurementLog(data, user.id, date);
-    set({ data: { ...data } });
+    const measurementLogs = user.measurementLogs.filter((entry) => entry.date !== date);
+    const nextData: AppData = {
+      ...data,
+      users: {
+        ...data.users,
+        [user.id]: { ...user, measurementLogs },
+      },
+    };
+    await saveData(nextData);
+    set({ data: nextData });
   },
   updateSettings: async (updates) => {
     const { data } = get();
-    await updateAppSettings(data, updates);
-    set({ data: { ...data } });
+    const nextData: AppData = {
+      ...data,
+      settings: { ...data.settings, ...updates },
+    };
+    await saveData(nextData);
+    set({ data: nextData });
   },
 }));
+
+export function useCurrentUser(): { user: User | null; userId: string | null } {
+  return useAppStore((state) => {
+    const user = storageGetCurrentUser(state.data);
+    return { user, userId: state.data.currentUserId };
+  });
+}

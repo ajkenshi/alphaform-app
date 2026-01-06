@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import type { MeasurementEntry } from '@/core/types';
+import type { MeasurementLog } from '@/core/models';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { useAppStore } from '@/state/useAppStore';
+import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 
 function getTodayString(): string {
   const today = new Date();
@@ -15,21 +15,16 @@ function getTodayString(): string {
 }
 
 export default function MeasurementsScreen() {
-  const initialized = useAppStore((state) => state.initialized);
-  const ensureCurrentUser = useAppStore((state) => state.ensureCurrentUser);
+  const hydrated = useAppStore((state) => state.hydrated);
+  const loading = useAppStore((state) => state.loading);
   const upsertMeasurement = useAppStore((state) => state.upsertMeasurement);
   const deleteMeasurement = useAppStore((state) => state.deleteMeasurement);
-  const currentUser = useAppStore((state) => state.getCurrentUser());
+  const { user: currentUser } = useCurrentUser();
   const settings = useAppStore((state) => state.data.settings);
 
   const [date, setDate] = useState(getTodayString);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    if (!initialized) return;
-    void ensureCurrentUser();
-  }, [initialized, ensureCurrentUser]);
 
   const measurementUnit = settings.measurementUnit === 'cm' ? 'cm' : 'in';
   const weightUnit = settings.units === 'metric' ? 'kg' : 'lbs';
@@ -60,7 +55,7 @@ export default function MeasurementsScreen() {
       return;
     }
 
-    const entry: MeasurementEntry = { date };
+    const entry: MeasurementLog = { date };
     const keys = ['chest', 'arms', 'waist', 'hips', 'thighs', 'calves', 'neck', 'weight'];
     let hasValue = false;
 
@@ -87,7 +82,7 @@ export default function MeasurementsScreen() {
     resetForm();
   };
 
-  if (!initialized) {
+  if (!hydrated || loading) {
     return (
       <ThemedView style={styles.container}>
         <ThemedText type="subtitle">Loading measurements...</ThemedText>
@@ -156,13 +151,13 @@ export default function MeasurementsScreen() {
 }
 
 function formatMeasurementSummary(
-  entry: MeasurementEntry,
+  entry: MeasurementLog,
   measurementUnit: 'in' | 'cm',
   units: 'imperial' | 'metric',
 ): string {
   const parts: string[] = [];
   const factor = measurementUnit === 'cm' ? 2.54 : 1;
-  const keys: Array<keyof MeasurementEntry> = [
+  const keys: Array<keyof MeasurementLog> = [
     'chest',
     'arms',
     'waist',

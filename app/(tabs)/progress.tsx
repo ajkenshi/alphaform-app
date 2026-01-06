@@ -1,19 +1,14 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { useAppStore } from '@/state/useAppStore';
+import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 
 export default function ProgressScreen() {
-  const initialized = useAppStore((state) => state.initialized);
-  const ensureCurrentUser = useAppStore((state) => state.ensureCurrentUser);
-  const currentUser = useAppStore((state) => state.getCurrentUser());
-
-  useEffect(() => {
-    if (!initialized) return;
-    void ensureCurrentUser();
-  }, [initialized, ensureCurrentUser]);
+  const hydrated = useAppStore((state) => state.hydrated);
+  const loading = useAppStore((state) => state.loading);
+  const { user: currentUser } = useCurrentUser();
 
   const summary = useMemo(() => {
     const logs = currentUser?.logs || [];
@@ -29,7 +24,7 @@ export default function ProgressScreen() {
     };
   }, [currentUser]);
 
-  if (!initialized) {
+  if (!hydrated || loading) {
     return (
       <ThemedView style={styles.container}>
         <ThemedText type="subtitle">Loading progress...</ThemedText>

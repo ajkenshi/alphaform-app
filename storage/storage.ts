@@ -1,15 +1,21 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import type { AppData, MeasurementLog, User, WorkoutLog } from '@/core/models';
+import {
+  isValidDateString,
+  normalizeMeasurementEntry,
+  normalizeWorkoutLog,
+  sanitizeText,
+  toNumberSafe,
+} from '@/core/validation';
 import { generateId } from '@/core/ids';
-import type { AppData, AppSettings, MeasurementEntry, UserProfile, WorkoutLog } from '@/core/types';
-import { isValidDateString, normalizeMeasurementEntry, sanitizeText, toNumberSafe } from '@/core/validation';
 
 export const STORAGE_KEY = 'ALPHAFORM_V1';
-const STORAGE_VERSION = 1;
+export const CURRENT_VERSION = '1';
 
-function getDefaultData(): AppData {
+export function getDefaultData(): AppData {
   return {
-    version: STORAGE_VERSION,
+    version: CURRENT_VERSION,
     users: {},
     currentUserId: null,
     settings: {
@@ -44,18 +50,52 @@ export async function saveData(data: AppData): Promise<void> {
   }
 }
 
-export async function createUser(
-  data: AppData,
-  values: Partial<UserProfile>,
-): Promise<string> {
-  const id = generateId('user');
+export async function resetData(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(STORAGE_KEY);
+  } catch (error) {
+    console.error('Error resetting storage:', error);
+  }
+}
 
-  const units = values.units || 'imperial';
-  let startWeight = toNumberSafe(values.startWeight, { min: 1, max: 2000 });
-  let goalWeight = toNumberSafe(values.goalWeight, { min: 1, max: 2000 });
-  let waist = toNumberSafe(values.waist, { min: 1, max: 200 });
-  let neck = toNumberSafe(values.neck, { min: 1, max: 200 });
-  let hips = toNumberSafe(values.hips, { min: 1, max: 200 });
+export function migrateData(data: any): AppData {
+  const defaults = getDefaultData();
+  const parsed = data && typeof data === 'object' ? data : {};
+
+  const users = sanitizeUsers(parsed.users);
+  const currentUserId = typeof parsed.currentUserId === 'string' ? parsed.currentUserId : null;
+  const settings = {
+    ...defaults.settings,
+    ...(parsed.settings || {}),
+  };
+
+  const sanitized: AppData = {
+    version: CURRENT_VERSION,
+    users,
+    currentUserId: currentUserId && users[currentUserId] ? currentUserId : null,
+    settings,
+  };
+
+  if (!sanitized.currentUserId) {
+    const firstUserId = Object.keys(users)[0];
+    sanitized.currentUserId = firstUserId || null;
+  }
+
+  return sanitized;
+}
+
+export function createUser(
+  data: AppData,
+  name: string,
+  extras: Partial<User> = {},
+): { data: AppData; userId: string } {
+  const id = generateId('user');
+  const units = extras.units || data.settings.units || 'imperial';
+  let startWeight = toNumberSafe(extras.startWeight, { min: 1, max: 2000 });
+  let goalWeight = toNumberSafe(extras.goalWeight, { min: 1, max: 2000 });
+  let waist = toNumberSafe(extras.waist, { min: 1, max: 200 });
+  let neck = toNumberSafe(extras.neck, { min: 1, max: 200 });
+  let hips = toNumberSafe(extras.hips, { min: 1, max: 200 });
 
   if (units === 'metric') {
     if (typeof startWeight === 'number') startWeight = Number((startWeight / 0.45359237).toFixed(4));
@@ -65,226 +105,182 @@ export async function createUser(
     if (typeof hips === 'number') hips = Number((hips / 2.54).toFixed(2));
   }
 
-  const user: UserProfile = {
+  const user: User = {
     id,
-    name: sanitizeText(values.name, 50) || 'Unnamed',
-    age: toNumberSafe(values.age, { min: 5, max: 120, allowZero: false }),
-    heightFeet: toNumberSafe(values.heightFeet, { min: 2, max: 9, allowZero: false }),
-    heightInches: toNumberSafe(values.heightInches, { min: 0, max: 11, allowZero: true }),
+    name: sanitizeText(name, 50) || 'Unnamed',
+    createdAt: extras.createdAt || new Date().toISOString(),
+    age: toNumberSafe(extras.age, { min: 5, max: 120, allowZero: false }),
+    heightFeet: toNumberSafe(extras.heightFeet, { min: 2, max: 9, allowZero: false }),
+    heightInches: toNumberSafe(extras.heightInches, { min: 0, max: 11, allowZero: true }),
     startWeight,
     goalWeight,
     waist,
     neck,
     hips,
-    gender: values.gender || '',
+    gender: extras.gender || '',
     units,
-    goalMode: values.goalMode || 'lose',
-    goalType: values.goalType || '',
-    bodyFat: typeof values.bodyFat === 'number' ? values.bodyFat : null,
+    goalMode: extras.goalMode || 'lose',
+    goalType: extras.goalType || '',
+    bodyFat: typeof extras.bodyFat === 'number' ? extras.bodyFat : null,
     logs: [],
     measurementLogs: [],
     schedules: [],
-    workoutTemplates: [],
   };
 
-  data.users[id] = user;
-  data.currentUserId = id;
-  await saveData(data);
-  return id;
+  const nextUsers = { ...data.users, [id]: user };
+  const nextData: AppData = {
+    ...data,
+    users: nextUsers,
+    currentUserId: id,
+  };
+
+  return { data: nextData, userId: id };
 }
 
-export function getCurrentUser(data: AppData): UserProfile | null {
+export function setCurrentUser(data: AppData, userId: string): AppData {
+  if (!data.users[userId]) return data;
+  return {
+    ...data,
+    currentUserId: userId,
+  };
+}
+
+export function getCurrentUser(data: AppData): User | null {
   if (!data.currentUserId) return null;
   return data.users[data.currentUserId] || null;
 }
 
-export async function setCurrentUser(data: AppData, userId: string): Promise<void> {
-  if (!data.users[userId]) return;
-  data.currentUserId = userId;
-  await saveData(data);
-}
-
-export async function addLogToUser(
-  data: AppData,
-  userId: string,
-  log: WorkoutLog,
-): Promise<void> {
-  const user = data.users[userId];
-  if (!user) return;
-
-  user.logs = user.logs || [];
-  user.measurementLogs = user.measurementLogs || [];
-
-  if (!log || !isValidDateString(log.date)) {
-    console.warn('addLogToUser called without a valid date:', log);
-    return;
+export function addOrMergeWorkoutLog(data: AppData, log: WorkoutLog): AppData {
+  const normalizedLog = normalizeWorkoutLog(log);
+  if (!normalizedLog.worksets.length || !isValidDateString(normalizedLog.date)) {
+    return data;
   }
 
-  const newWorksets = Array.isArray(log.worksets) ? log.worksets : [];
-  const incomingName = sanitizeText(log?.name, 50);
+  const user = getCurrentUser(data);
+  if (!user) return data;
 
-  const existingIndex = user.logs.findIndex((entry) => entry.date === log.date);
+  const logs = Array.isArray(user.logs) ? [...user.logs] : [];
+  const existingIndex = logs.findIndex((entry) => entry.date === normalizedLog.date);
 
   if (existingIndex >= 0) {
-    const existing = user.logs[existingIndex];
+    const existing = logs[existingIndex];
     const existingWorksets = Array.isArray(existing.worksets) ? existing.worksets : [];
     const merged: WorkoutLog = {
-      ...existing,
-      name: incomingName || existing.name || '',
-      weight:
-        typeof log.weight === 'number' && !Number.isNaN(log.weight)
-          ? log.weight
-          : existing.weight ?? null,
-      worksets: [...existingWorksets, ...newWorksets],
+      date: normalizedLog.date,
+      name: normalizedLog.name || existing.name,
+      bodyWeight:
+        typeof normalizedLog.bodyWeight === 'number'
+          ? normalizedLog.bodyWeight
+          : existing.bodyWeight ?? null,
+      worksets: [...existingWorksets, ...normalizedLog.worksets],
     };
-    user.logs[existingIndex] = merged;
+    logs[existingIndex] = merged;
   } else {
-    user.logs.push({
-      date: log.date,
-      name: incomingName || '',
-      weight: typeof log.weight === 'number' && !Number.isNaN(log.weight) ? log.weight : null,
-      worksets: newWorksets,
-    });
+    logs.push(normalizedLog);
   }
 
-  user.logs.sort((a, b) => (a.date > b.date ? 1 : -1));
-  await saveData(data);
+  logs.sort((a, b) => (a.date > b.date ? 1 : -1));
+
+  return updateCurrentUser(data, {
+    ...user,
+    logs,
+  });
 }
 
-export async function deleteLogFromUser(
-  data: AppData,
-  userId: string,
-  date: string,
-): Promise<void> {
-  const user = data.users[userId];
-  if (!user || !Array.isArray(user.logs)) return;
-  user.logs = user.logs.filter((entry) => entry.date !== date);
-  await saveData(data);
-}
-
-export async function upsertMeasurementLog(
-  data: AppData,
-  userId: string,
-  entry: MeasurementEntry,
-): Promise<void> {
-  const user = data.users[userId];
-  if (!user || !isValidDateString(entry?.date)) return;
-
+export function upsertMeasurementLog(data: AppData, entry: MeasurementLog): AppData {
   const normalized = normalizeMeasurementEntry(entry);
-  if (!normalized) return;
+  if (!isValidDateString(normalized.date)) return data;
+  if (!hasMeasurementValues(normalized)) return data;
 
-  user.measurementLogs = user.measurementLogs || [];
-  const idx = user.measurementLogs.findIndex((m) => m.date === normalized.date);
+  const user = getCurrentUser(data);
+  if (!user) return data;
 
-  if (idx >= 0) {
-    user.measurementLogs[idx] = { ...user.measurementLogs[idx], ...normalized };
+  const logs = Array.isArray(user.measurementLogs) ? [...user.measurementLogs] : [];
+  const existingIndex = logs.findIndex((item) => item.date === normalized.date);
+
+  if (existingIndex >= 0) {
+    logs[existingIndex] = { ...logs[existingIndex], ...normalized };
   } else {
-    user.measurementLogs.push(normalized);
+    logs.push(normalized);
   }
 
-  user.measurementLogs.sort((a, b) => (a.date > b.date ? 1 : -1));
-  await saveData(data);
+  logs.sort((a, b) => (a.date > b.date ? 1 : -1));
+
+  return updateCurrentUser(data, {
+    ...user,
+    measurementLogs: logs,
+  });
 }
 
-export async function deleteMeasurementLog(
-  data: AppData,
-  userId: string,
-  date: string,
-): Promise<void> {
-  const user = data.users[userId];
-  if (!user || !Array.isArray(user.measurementLogs)) return;
-  user.measurementLogs = user.measurementLogs.filter((entry) => entry.date !== date);
-  await saveData(data);
-}
+function sanitizeUsers(input: any): Record<string, User> {
+  const users: Record<string, User> = {};
+  if (!input || typeof input !== 'object') return users;
 
-export function getUsersList(data: AppData): UserProfile[] {
-  return Object.values(data.users);
-}
-
-export function getAppSettings(data: AppData): AppSettings {
-  return data?.settings || getDefaultData().settings;
-}
-
-export async function updateAppSettings(
-  data: AppData,
-  updates: Partial<AppSettings>,
-): Promise<AppSettings> {
-  data.settings = { ...(data.settings || {}), ...updates };
-  await saveData(data);
-  return data.settings;
-}
-
-export async function deleteUser(
-  data: AppData,
-  userId: string,
-): Promise<UserProfile | null> {
-  if (!data || !data.users || !data.users[userId]) return null;
-  const deleted = data.users[userId];
-  delete data.users[userId];
-
-  const remaining = Object.keys(data.users || {});
-  data.currentUserId = remaining.length ? remaining[0] : null;
-
-  await saveData(data);
-  return deleted;
-}
-
-export async function restoreUser(
-  data: AppData,
-  userObj: UserProfile,
-): Promise<UserProfile | null> {
-  if (!data || !userObj || !userObj.id) return null;
-  data.users = data.users || {};
-  data.users[userObj.id] = userObj;
-  data.currentUserId = userObj.id;
-  await saveData(data);
-  return userObj;
-}
-
-export async function repairData(data: AppData): Promise<AppData> {
-  const migrated = migrateData(data || getDefaultData());
-  await saveData(migrated);
-  return migrated;
-}
-
-function migrateData(parsed: AppData): AppData {
-  const defaults = getDefaultData();
-  const data: AppData = {
-    version: typeof parsed.version === 'number' ? parsed.version : 1,
-    users: parsed.users || {},
-    currentUserId: parsed.currentUserId || null,
-    settings: { ...defaults.settings, ...(parsed.settings || {}) },
-  };
-
-  const userIds = Object.keys(data.users || {});
-  userIds.forEach((id) => {
-    const user = data.users[id] || ({} as UserProfile);
-    user.name = sanitizeText(user.name, 50) || 'Unnamed';
-    user.age = toNumberSafe(user.age, { min: 5, max: 120, allowZero: false });
-    user.heightFeet = toNumberSafe(user.heightFeet, { min: 2, max: 9, allowZero: false });
-    user.heightInches = toNumberSafe(user.heightInches, { min: 0, max: 11, allowZero: true });
-    user.startWeight = toNumberSafe(user.startWeight, { min: 1, max: 2000 });
-    user.goalWeight = toNumberSafe(user.goalWeight, { min: 1, max: 2000 });
-    user.waist = toNumberSafe(user.waist, { min: 1, max: 200 });
-    user.neck = toNumberSafe(user.neck, { min: 1, max: 200 });
-    user.hips = toNumberSafe(user.hips, { min: 1, max: 200 });
-    user.logs = Array.isArray(user.logs)
-      ? user.logs.filter((log) => isValidDateString(log?.date))
-      : [];
-    user.measurementLogs = Array.isArray(user.measurementLogs)
-      ? user.measurementLogs
-          .map((entry) => normalizeMeasurementEntry(entry))
-          .filter((entry): entry is MeasurementEntry => Boolean(entry))
-      : [];
-    user.schedules = Array.isArray(user.schedules) ? user.schedules : [];
-    user.workoutTemplates = Array.isArray(user.workoutTemplates) ? user.workoutTemplates : [];
-    data.users[id] = user;
+  Object.keys(input).forEach((id) => {
+    const raw = input[id] || {};
+    const user: User = {
+      id: typeof raw.id === 'string' ? raw.id : id,
+      name: sanitizeText(raw.name, 50) || 'Unnamed',
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : undefined,
+      age: toNumberSafe(raw.age, { min: 5, max: 120, allowZero: false }),
+      heightFeet: toNumberSafe(raw.heightFeet, { min: 2, max: 9, allowZero: false }),
+      heightInches: toNumberSafe(raw.heightInches, { min: 0, max: 11, allowZero: true }),
+      startWeight: toNumberSafe(raw.startWeight, { min: 1, max: 2000 }),
+      goalWeight: toNumberSafe(raw.goalWeight, { min: 1, max: 2000 }),
+      waist: toNumberSafe(raw.waist, { min: 1, max: 200 }),
+      neck: toNumberSafe(raw.neck, { min: 1, max: 200 }),
+      hips: toNumberSafe(raw.hips, { min: 1, max: 200 }),
+      gender: raw.gender || '',
+      units: raw.units || 'imperial',
+      goalMode: raw.goalMode || 'lose',
+      goalType: raw.goalType || '',
+      bodyFat: typeof raw.bodyFat === 'number' ? raw.bodyFat : null,
+      logs: Array.isArray(raw.logs)
+        ? raw.logs
+            .filter((log: WorkoutLog) => isValidDateString(log?.date))
+            .map((log: WorkoutLog) => normalizeWorkoutLog(log))
+            .filter((log: WorkoutLog) => log.worksets.length > 0)
+        : [],
+      measurementLogs: Array.isArray(raw.measurementLogs)
+        ? raw.measurementLogs
+            .filter((entry: MeasurementLog) => isValidDateString(entry?.date))
+            .map((entry: MeasurementLog) => normalizeMeasurementEntry(entry))
+            .filter((entry: MeasurementLog) => hasMeasurementValues(entry))
+        : [],
+      schedules: Array.isArray(raw.schedules) ? raw.schedules : [],
+    };
+    users[user.id] = user;
   });
 
-  if (data.currentUserId && !data.users[data.currentUserId]) {
-    data.currentUserId = userIds.length ? userIds[0] : null;
-  }
+  return users;
+}
 
-  data.version = STORAGE_VERSION;
-  return data;
+function updateCurrentUser(data: AppData, user: User): AppData {
+  const userId = user.id;
+  const users = {
+    ...data.users,
+    [userId]: user,
+  };
+  return {
+    ...data,
+    users,
+    currentUserId: userId,
+  };
+}
+
+function hasMeasurementValues(entry: MeasurementLog): boolean {
+  const keys: Array<keyof MeasurementLog> = [
+    'chest',
+    'arms',
+    'waist',
+    'hips',
+    'thighs',
+    'calves',
+    'neck',
+    'weight',
+  ];
+  return keys.some((key) => {
+    const val = entry[key];
+    return typeof val === 'number' && !Number.isNaN(val) && val > 0;
+  });
 }

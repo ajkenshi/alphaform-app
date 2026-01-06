@@ -13,11 +13,11 @@ export const unstable_settings = {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
-  const initialize = useAppStore((state) => state.initialize);
+  const hydrate = useAppStore((state) => state.hydrate);
 
   useEffect(() => {
-    void initialize();
-  }, [initialize]);
+    void hydrate();
+  }, [hydrate]);
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>

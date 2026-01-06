@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { EXERCISE_LIBRARY } from '@/core/exerciseLibrary';
-import type { Workset } from '@/core/types';
+import { EXERCISE_LIBRARY, getExerciseName } from '@/core/exerciseLibrary';
+import type { Workset } from '@/core/models';
 import { normalizeWorkoutLog } from '@/core/validation';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { useAppStore } from '@/state/useAppStore';
+import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 
 function getTodayString(): string {
   const today = new Date();
@@ -17,10 +17,10 @@ function getTodayString(): string {
 }
 
 export default function WorkoutsScreen() {
-  const initialized = useAppStore((state) => state.initialized);
-  const ensureCurrentUser = useAppStore((state) => state.ensureCurrentUser);
+  const hydrated = useAppStore((state) => state.hydrated);
+  const loading = useAppStore((state) => state.loading);
   const addWorkoutLog = useAppStore((state) => state.addWorkoutLog);
-  const currentUser = useAppStore((state) => state.getCurrentUser());
+  const { user: currentUser } = useCurrentUser();
 
   const [date, setDate] = useState(getTodayString);
   const [name, setName] = useState('');
@@ -32,20 +32,15 @@ export default function WorkoutsScreen() {
   const [distance, setDistance] = useState('');
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    if (!initialized) return;
-    void ensureCurrentUser();
-  }, [initialized, ensureCurrentUser]);
-
   const groupOptions = useMemo(() => {
     return Object.entries(EXERCISE_LIBRARY)
-      .map(([key, group]) => ({ key, label: group.label }))
+      .map(([key]) => ({ key, label: labelFromGroupKey(key) }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, []);
 
   const exerciseOptions = useMemo(() => {
     if (!groupKey || !EXERCISE_LIBRARY[groupKey]) return [];
-    return EXERCISE_LIBRARY[groupKey].exercises
+    return EXERCISE_LIBRARY[groupKey]
       .map((ex) => ({ id: ex.id, name: ex.name }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [groupKey]);
@@ -76,17 +71,22 @@ export default function WorkoutsScreen() {
     }
 
     let workset: Partial<Workset>;
+    const exerciseName = getExerciseName(exerciseId) ?? exerciseId;
     if (isCardio) {
       workset = {
+        type: 'cardio',
         group: 'cardio',
         exerciseId,
+        exercise: exerciseName,
         durationMinutes: durationMinutes ? Number(durationMinutes) : undefined,
         distance: distance ? Number(distance) : null,
       };
     } else {
       workset = {
+        type: 'strength',
         group: groupKey,
         exerciseId,
+        exercise: exerciseName,
         reps: reps ? Number(reps) : undefined,
         repsPerSet: reps ? Number(reps) : undefined,
         weight: weight ? Number(weight) : undefined,
@@ -97,13 +97,12 @@ export default function WorkoutsScreen() {
       {
         date,
         name,
-        weight: null,
+        bodyWeight: undefined,
         worksets: [workset],
       },
-      EXERCISE_LIBRARY,
     );
 
-    if (!normalized) {
+    if (!normalized.worksets.length) {
       setMessage('Workout log is incomplete.');
       return;
     }
@@ -113,7 +112,7 @@ export default function WorkoutsScreen() {
     resetForm();
   };
 
-  if (!initialized) {
+  if (!hydrated || loading) {
     return (
       <ThemedView style={styles.container}>
         <ThemedText type="subtitle">Loading workouts...</ThemedText>
@@ -280,3 +279,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
 });
+
+function labelFromGroupKey(key: string): string {
+  return key
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}

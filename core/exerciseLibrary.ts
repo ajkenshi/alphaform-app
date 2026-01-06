@@ -1,118 +1,117 @@
-import type { ExerciseLibrary } from './types';
+import type { ExerciseId } from './models';
 
-export const EXERCISE_LIBRARY: ExerciseLibrary = {
-  chest: {
-    label: 'Chest',
-    exercises: [
-      { id: 'bench_flat_bb', name: 'Barbell Bench Press', subGroup: 'mid' },
-      { id: 'bench_flat_db', name: 'Dumbbell Bench Press', subGroup: 'mid' },
-      { id: 'bench_incline_bb', name: 'Incline Barbell Bench Press', subGroup: 'upper' },
-      { id: 'bench_incline_db', name: 'Incline Dumbbell Bench Press', subGroup: 'upper' },
-      { id: 'bench_decline_bb', name: 'Decline Barbell Bench Press', subGroup: 'lower' },
-      { id: 'machine_chest_press', name: 'Machine Chest Press', subGroup: 'mid' },
-      { id: 'machine_chest_fly', name: 'Machine Chest Fly', subGroup: 'mid' },
-      { id: 'bench_flat_db_fly', name: 'Dumbbell Fly', subGroup: 'mid' },
-      { id: 'chest_dip', name: 'Chest Dips', subGroup: 'lower' },
-      { id: 'cable_fly_high_low', name: 'Cable Fly (High to Low)', subGroup: 'lower' },
-      { id: 'cable_fly_low_high', name: 'Cable Fly (Low to High)', subGroup: 'upper' },
-      { id: 'push_up', name: 'Push Ups', subGroup: 'mid' },
-    ],
-  },
-  back: {
-    label: 'Back',
-    exercises: [
-      { id: 'lat_pulldown', name: 'Lat Pulldown', subGroup: 'lats' },
-      { id: 'pull_up', name: 'Pull Ups / Chin Ups', subGroup: 'lats' },
-      { id: 'seated_cable_row', name: 'Seated Cable Row', subGroup: 'mid' },
-      { id: 'bb_row', name: 'Barbell Row', subGroup: 'mid' },
-      { id: 'db_row', name: 'Dumbbell Row (1 arm)', subGroup: 'mid' },
-      { id: 'tbar_row', name: 'T-Bar Row', subGroup: 'mid' },
-      { id: 'straight_arm_pd', name: 'Straight-Arm Pulldown', subGroup: 'lats' },
-      { id: 'machine_row', name: 'Machine Row', subGroup: 'mid' },
-      { id: 'rack_pull', name: 'Rack Pull', subGroup: 'lower' },
-      { id: 'back_extension', name: 'Back Extensions', subGroup: 'lower' },
-    ],
-  },
-  shoulders: {
-    label: 'Shoulders',
-    exercises: [
-      { id: 'ohp_bb', name: 'Overhead Press (Barbell)', subGroup: 'front' },
-      { id: 'ohp_db', name: 'Overhead Press (Dumbbell)', subGroup: 'front' },
-      { id: 'arnold_press', name: 'Arnold Press', subGroup: 'front' },
-      { id: 'lat_raise_db', name: 'Lateral Raise (Dumbbell)', subGroup: 'lateral' },
-      { id: 'lat_raise_cable', name: 'Cable Lateral Raise', subGroup: 'lateral' },
-      { id: 'front_raise_db', name: 'Front Raise (Dumbbell)', subGroup: 'front' },
-      { id: 'reverse_fly_db', name: 'Reverse Fly (Dumbbell)', subGroup: 'rear' },
-      { id: 'face_pull', name: 'Face Pull', subGroup: 'rear' },
-      { id: 'upright_row', name: 'Upright Row', subGroup: 'lateral' },
-      { id: 'rear_delt_machine', name: 'Rear Delt Machine', subGroup: 'rear' },
-    ],
-  },
-  biceps: {
-    label: 'Biceps',
-    exercises: [
-      { id: 'bb_curl', name: 'Barbell Curl', subGroup: 'overall' },
-      { id: 'ezbar_curl', name: 'EZ-Bar Curl', subGroup: 'overall' },
-      { id: 'db_curl_alt', name: 'Alternating Dumbbell Curl', subGroup: 'overall' },
-      { id: 'incline_db_curl', name: 'Incline Dumbbell Curl', subGroup: 'long_head' },
-      { id: 'preacher_curl', name: 'Preacher Curl', subGroup: 'short_head' },
-      { id: 'hammer_curl', name: 'Hammer Curl', subGroup: 'brachialis' },
-      { id: 'cable_curl', name: 'Cable Curl', subGroup: 'overall' },
-      { id: 'concentration_curl', name: 'Concentration Curl', subGroup: 'short_head' },
-      { id: 'spider_curl', name: 'Spider Curl', subGroup: 'long_head' },
-      { id: 'rope_hammer_curl', name: 'Cable Hammer Curl (Rope)', subGroup: 'brachialis' },
-    ],
-  },
-  triceps: {
-    label: 'Triceps',
-    exercises: [
-      { id: 'close_grip_bench', name: 'Close-Grip Bench Press', subGroup: 'overall' },
-      { id: 'triceps_dip', name: 'Triceps Dips', subGroup: 'overall' },
-      { id: 'skullcrusher_bb', name: 'Skullcrusher (Barbell)', subGroup: 'long_head' },
-      { id: 'skullcrusher_db', name: 'Skullcrusher (Dumbbell)', subGroup: 'long_head' },
-      { id: 'pushdown_bar', name: 'Cable Pushdown (Bar)', subGroup: 'lateral_head' },
-      { id: 'pushdown_rope', name: 'Cable Pushdown (Rope)', subGroup: 'lateral_head' },
-      { id: 'oh_triceps_db', name: 'Overhead Triceps Extension (DB)', subGroup: 'long_head' },
-      { id: 'oh_triceps_cable', name: 'Overhead Triceps Extension (Cable)', subGroup: 'long_head' },
-      { id: 'triceps_kickback', name: 'Triceps Kickback', subGroup: 'lateral_head' },
-      { id: 'bench_dip', name: 'Bench Dips', subGroup: 'overall' },
-    ],
-  },
-  legs: {
-    label: 'Legs',
-    exercises: [
-      { id: 'back_squat_bb', name: 'Back Squat (Barbell)', subGroup: 'quads' },
-      { id: 'front_squat_bb', name: 'Front Squat (Barbell)', subGroup: 'quads' },
-      { id: 'leg_press', name: 'Leg Press', subGroup: 'quads' },
-      { id: 'hack_squat', name: 'Hack Squat', subGroup: 'quads' },
-      { id: 'db_lunge', name: 'Dumbbell Lunge', subGroup: 'quads' },
-      { id: 'bulgarian_split', name: 'Bulgarian Split Squat', subGroup: 'quads' },
-      { id: 'leg_extension', name: 'Leg Extension', subGroup: 'quads' },
-      { id: 'step_up_db', name: 'Step-Up (Dumbbells)', subGroup: 'quads' },
-      { id: 'goblet_squat', name: 'Goblet Squat', subGroup: 'quads' },
-      { id: 'sissy_squat', name: 'Sissy Squat', subGroup: 'quads' },
-      { id: 'rdl_bb', name: 'Romanian Deadlift (Barbell)', subGroup: 'hamstrings' },
-      { id: 'leg_curl_seated', name: 'Seated Leg Curl', subGroup: 'hamstrings' },
-      { id: 'leg_curl_lying', name: 'Lying Leg Curl', subGroup: 'hamstrings' },
-      { id: 'good_morning_bb', name: 'Good Morning (Barbell)', subGroup: 'hamstrings' },
-      { id: 'hip_thrust_bb', name: 'Hip Thrust (Barbell)', subGroup: 'glutes' },
-      { id: 'glute_bridge_bb', name: 'Glute Bridge (Barbell)', subGroup: 'glutes' },
-      { id: 'cable_pull_through', name: 'Cable Pull-Through', subGroup: 'glutes' },
-      { id: 'single_leg_rdl_db', name: 'Single-Leg RDL (Dumbbell)', subGroup: 'hamstrings' },
-      { id: 'nordic_curl', name: 'Nordic Curl', subGroup: 'hamstrings' },
-      { id: 'glute_ham_raise', name: 'Glute-Ham Raise', subGroup: 'hamstrings' },
-    ],
-  },
-  cardio: {
-    label: 'Cardio',
-    exercises: [
-      { id: 'treadmill_run', name: 'Treadmill (Run)', subGroup: 'indoor' },
-      { id: 'treadmill_walk', name: 'Treadmill (Walk)', subGroup: 'indoor' },
-      { id: 'elliptical', name: 'Elliptical', subGroup: 'indoor' },
-      { id: 'rowing_machine', name: 'Rowing Machine', subGroup: 'indoor' },
-      { id: 'stationary_bike', name: 'Stationary Bike', subGroup: 'indoor' },
-      { id: 'outdoor_run', name: 'Outdoor Run', subGroup: 'outdoor' },
-      { id: 'outdoor_walk', name: 'Outdoor Walk', subGroup: 'outdoor' },
-    ],
-  },
+export type ExerciseEntry = { id: ExerciseId; name: string };
+
+export const EXERCISE_LIBRARY: Record<string, ExerciseEntry[]> = {
+  chest: [
+    { id: 'bench_flat_bb', name: 'Barbell Bench Press' },
+    { id: 'bench_flat_db', name: 'Dumbbell Bench Press' },
+    { id: 'bench_incline_bb', name: 'Incline Barbell Bench Press' },
+    { id: 'bench_incline_db', name: 'Incline Dumbbell Bench Press' },
+    { id: 'bench_decline_bb', name: 'Decline Barbell Bench Press' },
+    { id: 'machine_chest_press', name: 'Machine Chest Press' },
+    { id: 'machine_chest_fly', name: 'Machine Chest Fly' },
+    { id: 'bench_flat_db_fly', name: 'Dumbbell Fly' },
+    { id: 'chest_dip', name: 'Chest Dips' },
+    { id: 'cable_fly_high_low', name: 'Cable Fly (High to Low)' },
+    { id: 'cable_fly_low_high', name: 'Cable Fly (Low to High)' },
+    { id: 'push_up', name: 'Push Ups' },
+  ],
+  back: [
+    { id: 'lat_pulldown', name: 'Lat Pulldown' },
+    { id: 'pull_up', name: 'Pull Ups / Chin Ups' },
+    { id: 'seated_cable_row', name: 'Seated Cable Row' },
+    { id: 'bb_row', name: 'Barbell Row' },
+    { id: 'db_row', name: 'Dumbbell Row (1 arm)' },
+    { id: 'tbar_row', name: 'T-Bar Row' },
+    { id: 'straight_arm_pd', name: 'Straight-Arm Pulldown' },
+    { id: 'machine_row', name: 'Machine Row' },
+    { id: 'rack_pull', name: 'Rack Pull' },
+    { id: 'back_extension', name: 'Back Extensions' },
+  ],
+  shoulders: [
+    { id: 'ohp_bb', name: 'Overhead Press (Barbell)' },
+    { id: 'ohp_db', name: 'Overhead Press (Dumbbell)' },
+    { id: 'arnold_press', name: 'Arnold Press' },
+    { id: 'lat_raise_db', name: 'Lateral Raise (Dumbbell)' },
+    { id: 'lat_raise_cable', name: 'Cable Lateral Raise' },
+    { id: 'front_raise_db', name: 'Front Raise (Dumbbell)' },
+    { id: 'reverse_fly_db', name: 'Reverse Fly (Dumbbell)' },
+    { id: 'face_pull', name: 'Face Pull' },
+    { id: 'upright_row', name: 'Upright Row' },
+    { id: 'rear_delt_machine', name: 'Rear Delt Machine' },
+  ],
+  biceps: [
+    { id: 'bb_curl', name: 'Barbell Curl' },
+    { id: 'ezbar_curl', name: 'EZ-Bar Curl' },
+    { id: 'db_curl_alt', name: 'Alternating Dumbbell Curl' },
+    { id: 'incline_db_curl', name: 'Incline Dumbbell Curl' },
+    { id: 'preacher_curl', name: 'Preacher Curl' },
+    { id: 'hammer_curl', name: 'Hammer Curl' },
+    { id: 'cable_curl', name: 'Cable Curl' },
+    { id: 'concentration_curl', name: 'Concentration Curl' },
+    { id: 'spider_curl', name: 'Spider Curl' },
+    { id: 'rope_hammer_curl', name: 'Cable Hammer Curl (Rope)' },
+  ],
+  triceps: [
+    { id: 'close_grip_bench', name: 'Close-Grip Bench Press' },
+    { id: 'triceps_dip', name: 'Triceps Dips' },
+    { id: 'skullcrusher_bb', name: 'Skullcrusher (Barbell)' },
+    { id: 'skullcrusher_db', name: 'Skullcrusher (Dumbbell)' },
+    { id: 'pushdown_bar', name: 'Cable Pushdown (Bar)' },
+    { id: 'pushdown_rope', name: 'Cable Pushdown (Rope)' },
+    { id: 'oh_triceps_db', name: 'Overhead Triceps Extension (DB)' },
+    { id: 'oh_triceps_cable', name: 'Overhead Triceps Extension (Cable)' },
+    { id: 'triceps_kickback', name: 'Triceps Kickback' },
+    { id: 'bench_dip', name: 'Bench Dips' },
+  ],
+  legs: [
+    { id: 'back_squat_bb', name: 'Back Squat (Barbell)' },
+    { id: 'front_squat_bb', name: 'Front Squat (Barbell)' },
+    { id: 'leg_press', name: 'Leg Press' },
+    { id: 'hack_squat', name: 'Hack Squat' },
+    { id: 'db_lunge', name: 'Dumbbell Lunge' },
+    { id: 'bulgarian_split', name: 'Bulgarian Split Squat' },
+    { id: 'leg_extension', name: 'Leg Extension' },
+    { id: 'step_up_db', name: 'Step-Up (Dumbbells)' },
+    { id: 'goblet_squat', name: 'Goblet Squat' },
+    { id: 'sissy_squat', name: 'Sissy Squat' },
+    { id: 'rdl_bb', name: 'Romanian Deadlift (Barbell)' },
+    { id: 'leg_curl_seated', name: 'Seated Leg Curl' },
+    { id: 'leg_curl_lying', name: 'Lying Leg Curl' },
+    { id: 'good_morning_bb', name: 'Good Morning (Barbell)' },
+    { id: 'hip_thrust_bb', name: 'Hip Thrust (Barbell)' },
+    { id: 'glute_bridge_bb', name: 'Glute Bridge (Barbell)' },
+    { id: 'cable_pull_through', name: 'Cable Pull-Through' },
+    { id: 'single_leg_rdl_db', name: 'Single-Leg RDL (Dumbbell)' },
+    { id: 'nordic_curl', name: 'Nordic Curl' },
+    { id: 'glute_ham_raise', name: 'Glute-Ham Raise' },
+  ],
+  cardio: [
+    { id: 'treadmill_run', name: 'Treadmill (Run)' },
+    { id: 'treadmill_walk', name: 'Treadmill (Walk)' },
+    { id: 'elliptical', name: 'Elliptical' },
+    { id: 'rowing_machine', name: 'Rowing Machine' },
+    { id: 'stationary_bike', name: 'Stationary Bike' },
+    { id: 'outdoor_run', name: 'Outdoor Run' },
+    { id: 'outdoor_walk', name: 'Outdoor Walk' },
+  ],
 };
+
+export function getExerciseName(exerciseId: ExerciseId): string | null {
+  for (const group of Object.values(EXERCISE_LIBRARY)) {
+    const match = group.find((exercise) => exercise.id === exerciseId);
+    if (match) return match.name;
+  }
+  return null;
+}
+
+export function getAllExercises(): Array<{ id: ExerciseId; name: string; group: string }> {
+  const results: Array<{ id: ExerciseId; name: string; group: string }> = [];
+  Object.entries(EXERCISE_LIBRARY).forEach(([group, exercises]) => {
+    exercises.forEach((exercise) => {
+      results.push({ id: exercise.id, name: exercise.name, group });
+    });
+  });
+  return results;
+}

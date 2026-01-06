@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -7,18 +6,13 @@ import { STORAGE_KEY } from '@/storage/storage';
 import { useAppStore } from '@/state/useAppStore';
 
 export default function SettingsScreen() {
-  const initialized = useAppStore((state) => state.initialized);
-  const ensureCurrentUser = useAppStore((state) => state.ensureCurrentUser);
+  const hydrated = useAppStore((state) => state.hydrated);
+  const loading = useAppStore((state) => state.loading);
   const settings = useAppStore((state) => state.data.settings);
   const updateSettings = useAppStore((state) => state.updateSettings);
   const version = useAppStore((state) => state.data.version);
 
-  useEffect(() => {
-    if (!initialized) return;
-    void ensureCurrentUser();
-  }, [initialized, ensureCurrentUser]);
-
-  if (!initialized) {
+  if (!hydrated || loading) {
     return (
       <ThemedView style={styles.container}>
         <ThemedText type="subtitle">Loading settings...</ThemedText>
