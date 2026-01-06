@@ -95,7 +95,7 @@ export function normalizeWorkoutLog(input: Partial<WorkoutLog>): WorkoutLog {
 
 export function normalizeMeasurementEntry(input: Partial<MeasurementLog>): MeasurementLog {
   const date = normalizeDate(input.date);
-  const fields: Array<keyof MeasurementLog> = [
+  const fields = [
     'chest',
     'arms',
     'waist',
@@ -104,7 +104,7 @@ export function normalizeMeasurementEntry(input: Partial<MeasurementLog>): Measu
     'calves',
     'neck',
     'weight',
-  ];
+  ] as const;
   const normalized: MeasurementLog = { date };
 
   fields.forEach((key) => {

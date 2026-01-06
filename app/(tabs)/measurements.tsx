@@ -2,27 +2,20 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import type { MeasurementLog } from '@/core/models';
+import { normalizeMeasurementEntry } from '@/core/validation';
+import { sortByDateDesc, todayISO } from '@/core/date';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
-
-function getTodayString(): string {
-  const today = new Date();
-  const yyyy = today.getFullYear();
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
-  const dd = String(today.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
 
 export default function MeasurementsScreen() {
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const upsertMeasurement = useAppStore((state) => state.upsertMeasurement);
-  const deleteMeasurement = useAppStore((state) => state.deleteMeasurement);
   const { user: currentUser } = useCurrentUser();
   const settings = useAppStore((state) => state.data.settings);
 
-  const [date, setDate] = useState(getTodayString);
+  const [date, setDate] = useState(todayISO);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
 
@@ -31,7 +24,7 @@ export default function MeasurementsScreen() {
 
   const entries = useMemo(() => {
     if (!currentUser?.measurementLogs) return [];
-    return [...currentUser.measurementLogs].sort((a, b) => (a.date > b.date ? -1 : 1));
+    return sortByDateDesc(currentUser.measurementLogs);
   }, [currentUser]);
 
   const updateField = (key: string, value: string) => {
@@ -39,7 +32,7 @@ export default function MeasurementsScreen() {
   };
 
   const resetForm = () => {
-    setDate(getTodayString());
+    setDate(todayISO());
     setFields({});
   };
 
@@ -55,20 +48,21 @@ export default function MeasurementsScreen() {
       return;
     }
 
-    const entry: MeasurementLog = { date };
+  const entry: MeasurementLog = { date };
+  const mutableEntry = entry as MeasurementLog & Record<string, number | undefined>;
     const keys = ['chest', 'arms', 'waist', 'hips', 'thighs', 'calves', 'neck', 'weight'];
     let hasValue = false;
 
     keys.forEach((key) => {
       const val = toNumber(fields[key] || '');
       if (val === null) return;
-      if (key === 'weight') {
-        entry.weight = settings.units === 'metric' ? val / 0.45359237 : val;
-      } else if (settings.measurementUnit === 'cm') {
-        (entry as Record<string, number>)[key] = val / 2.54;
-      } else {
-        (entry as Record<string, number>)[key] = val;
-      }
+    if (key === 'weight') {
+      entry.weight = settings.units === 'metric' ? val / 0.45359237 : val;
+    } else if (settings.measurementUnit === 'cm') {
+      mutableEntry[key] = val / 2.54;
+    } else {
+      mutableEntry[key] = val;
+    }
       hasValue = true;
     });
 
@@ -77,7 +71,8 @@ export default function MeasurementsScreen() {
       return;
     }
 
-    await upsertMeasurement(entry);
+    const normalized = normalizeMeasurementEntry(entry);
+    await upsertMeasurement(normalized);
     setMessage('Measurements saved.');
     resetForm();
   };
@@ -133,15 +128,12 @@ export default function MeasurementsScreen() {
         {entries.length === 0 ? (
           <ThemedText>No measurements yet.</ThemedText>
         ) : (
-          entries.map((entry) => (
+          entries.slice(0, 10).map((entry) => (
             <View key={entry.date} style={styles.card}>
               <ThemedText type="defaultSemiBold">{entry.date}</ThemedText>
               <ThemedText numberOfLines={2}>
                 {formatMeasurementSummary(entry, settings.measurementUnit, settings.units)}
               </ThemedText>
-              <Pressable onPress={() => deleteMeasurement(entry.date)} style={styles.linkButton}>
-                <ThemedText style={styles.linkText}>Delete</ThemedText>
-              </Pressable>
             </View>
           ))
         )}
@@ -211,11 +203,5 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     gap: 6,
-  },
-  linkButton: {
-    alignSelf: 'flex-start',
-  },
-  linkText: {
-    color: '#b00020',
   },
 });

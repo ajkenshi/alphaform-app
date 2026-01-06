@@ -2,12 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { AppData, MeasurementLog, User, WorkoutLog } from '@/core/models';
 import {
-  isValidDateString,
   normalizeMeasurementEntry,
   normalizeWorkoutLog,
   sanitizeText,
   toNumberSafe,
 } from '@/core/validation';
+import { isISODateString, sortByDateDesc } from '@/core/date';
 import { generateId } from '@/core/ids';
 
 export const STORAGE_KEY = 'ALPHAFORM_V1';
@@ -152,7 +152,7 @@ export function getCurrentUser(data: AppData): User | null {
 
 export function addOrMergeWorkoutLog(data: AppData, log: WorkoutLog): AppData {
   const normalizedLog = normalizeWorkoutLog(log);
-  if (!normalizedLog.worksets.length || !isValidDateString(normalizedLog.date)) {
+  if (!normalizedLog.worksets.length || !isISODateString(normalizedLog.date)) {
     return data;
   }
 
@@ -179,17 +179,17 @@ export function addOrMergeWorkoutLog(data: AppData, log: WorkoutLog): AppData {
     logs.push(normalizedLog);
   }
 
-  logs.sort((a, b) => (a.date > b.date ? 1 : -1));
+  const sortedLogs = sortByDateDesc(logs);
 
   return updateCurrentUser(data, {
     ...user,
-    logs,
+    logs: sortedLogs,
   });
 }
 
 export function upsertMeasurementLog(data: AppData, entry: MeasurementLog): AppData {
   const normalized = normalizeMeasurementEntry(entry);
-  if (!isValidDateString(normalized.date)) return data;
+  if (!isISODateString(normalized.date)) return data;
   if (!hasMeasurementValues(normalized)) return data;
 
   const user = getCurrentUser(data);
@@ -204,11 +204,11 @@ export function upsertMeasurementLog(data: AppData, entry: MeasurementLog): AppD
     logs.push(normalized);
   }
 
-  logs.sort((a, b) => (a.date > b.date ? 1 : -1));
+  const sortedLogs = sortByDateDesc(logs);
 
   return updateCurrentUser(data, {
     ...user,
-    measurementLogs: logs,
+    measurementLogs: sortedLogs,
   });
 }
 
@@ -236,16 +236,20 @@ function sanitizeUsers(input: any): Record<string, User> {
       goalType: raw.goalType || '',
       bodyFat: typeof raw.bodyFat === 'number' ? raw.bodyFat : null,
       logs: Array.isArray(raw.logs)
-        ? raw.logs
-            .filter((log: WorkoutLog) => isValidDateString(log?.date))
-            .map((log: WorkoutLog) => normalizeWorkoutLog(log))
-            .filter((log: WorkoutLog) => log.worksets.length > 0)
+        ? sortByDateDesc(
+            raw.logs
+              .filter((log: WorkoutLog) => isISODateString(log?.date))
+              .map((log: WorkoutLog) => normalizeWorkoutLog(log))
+              .filter((log: WorkoutLog) => log.worksets.length > 0),
+          )
         : [],
       measurementLogs: Array.isArray(raw.measurementLogs)
-        ? raw.measurementLogs
-            .filter((entry: MeasurementLog) => isValidDateString(entry?.date))
-            .map((entry: MeasurementLog) => normalizeMeasurementEntry(entry))
-            .filter((entry: MeasurementLog) => hasMeasurementValues(entry))
+        ? sortByDateDesc(
+            raw.measurementLogs
+              .filter((entry: MeasurementLog) => isISODateString(entry?.date))
+              .map((entry: MeasurementLog) => normalizeMeasurementEntry(entry))
+              .filter((entry: MeasurementLog) => hasMeasurementValues(entry)),
+          )
         : [],
       schedules: Array.isArray(raw.schedules) ? raw.schedules : [],
     };

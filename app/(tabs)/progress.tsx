@@ -38,9 +38,9 @@ export default function ProgressScreen() {
       <ThemedText type="subtitle">Snapshot</ThemedText>
       <View style={styles.card}>
         <ThemedText>Workouts logged: {summary.workouts}</ThemedText>
+        <ThemedText>Last workout date: {summary.latestWorkoutDate}</ThemedText>
         <ThemedText>Measurements logged: {summary.measurements}</ThemedText>
-        <ThemedText>Latest workout: {summary.latestWorkoutDate}</ThemedText>
-        <ThemedText>Latest measurement: {summary.latestMeasurementDate}</ThemedText>
+        <ThemedText>Last measurement date: {summary.latestMeasurementDate}</ThemedText>
       </View>
       <ThemedText type="subtitle">Charts coming soon</ThemedText>
       <ThemedText>

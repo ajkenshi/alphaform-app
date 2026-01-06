@@ -51,6 +51,12 @@ export const useAppStore = create<StoreState>((set, get) => ({
         }
         await saveData(data);
       }
+      if (__DEV__) {
+        const counts = getEntryCounts(data);
+        console.debug(
+          `[AlphaForm] hydrate complete: ${counts.workouts} workouts, ${counts.measurements} measurements`,
+        );
+      }
       set({ data, hydrated: true, loading: false });
     } catch (error) {
       console.error('Failed to hydrate store:', error);
@@ -122,4 +128,11 @@ export function useCurrentUser(): { user: User | null; userId: string | null } {
     const user = storageGetCurrentUser(state.data);
     return { user, userId: state.data.currentUserId };
   });
+}
+
+function getEntryCounts(data: AppData): { workouts: number; measurements: number } {
+  const users = Object.values(data.users || {});
+  const workouts = users.reduce((sum, user) => sum + (user.logs?.length || 0), 0);
+  const measurements = users.reduce((sum, user) => sum + (user.measurementLogs?.length || 0), 0);
+  return { workouts, measurements };
 }
