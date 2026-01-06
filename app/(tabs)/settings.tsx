@@ -1,4 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -6,6 +7,7 @@ import { STORAGE_KEY } from '@/storage/storage';
 import { useAppStore } from '@/state/useAppStore';
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const settings = useAppStore((state) => state.data.settings);
@@ -97,6 +99,31 @@ export default function SettingsScreen() {
         <ThemedText>Key: {STORAGE_KEY}</ThemedText>
         <ThemedText>Version: {version}</ThemedText>
       </View>
+
+      <View style={styles.section}>
+        <ThemedText type="subtitle">Profile</ThemedText>
+        <Pressable style={styles.secondaryButton} onPress={() => router.push('/profile' as const)}>
+          <ThemedText style={styles.secondaryButtonText}>Edit Profile</ThemedText>
+        </Pressable>
+      </View>
+
+      <View style={styles.section}>
+        <ThemedText type="subtitle">Notifications</ThemedText>
+        <Pressable
+          style={styles.secondaryButton}
+          onPress={() => router.push('/settings/notifications' as const)}>
+          <ThemedText style={styles.secondaryButtonText}>Workout Reminder</ThemedText>
+        </Pressable>
+      </View>
+
+      <View style={styles.section}>
+        <ThemedText type="subtitle">Backup</ThemedText>
+        <Pressable
+          style={styles.secondaryButton}
+          onPress={() => router.push('/settings/backup' as const)}>
+          <ThemedText style={styles.secondaryButtonText}>Export / Import</ThemedText>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
@@ -124,5 +151,15 @@ const styles = StyleSheet.create({
   chipActive: {
     borderColor: '#0a7ea4',
     backgroundColor: 'rgba(10, 126, 164, 0.15)',
+  },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: '#c7c7c7',
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  secondaryButtonText: {
+    color: '#0a7ea4',
   },
 });

@@ -7,11 +7,14 @@ import {
   getCurrentUser as storageGetCurrentUser,
   getDefaultData,
   loadData,
+  migrateData,
   resetData,
   saveData,
   setCurrentUser as storageSetCurrentUser,
+  updateSettings as storageUpdateSettings,
   upsertMeasurementLog,
 } from '@/storage/storage';
+import { normalizeMeasurementEntry, normalizeWorkoutLog } from '@/core/validation';
 
 type StoreState = {
   hydrated: boolean;
@@ -21,12 +24,20 @@ type StoreState = {
   hydrate: () => Promise<void>;
   persist: () => Promise<void>;
   reset: () => Promise<void>;
+  exportData: () => Promise<string>;
+  importData: (json: string) => Promise<void>;
   createUser: (name: string, extras?: Partial<User>) => Promise<void>;
   selectUser: (userId: string) => Promise<void>;
   addWorkoutLog: (log: WorkoutLog) => Promise<void>;
+  deleteWorkoutLog: (date: string) => Promise<void>;
+  updateWorkoutLog: (date: string, log: WorkoutLog) => Promise<void>;
   upsertMeasurement: (entry: MeasurementLog) => Promise<void>;
   deleteMeasurement: (date: string) => Promise<void>;
+  updateMeasurement: (date: string, patch: Partial<MeasurementLog>) => Promise<void>;
   updateSettings: (updates: Partial<AppData['settings']>) => Promise<void>;
+  updateCurrentUser: (partial: Partial<User>) => Promise<void>;
+  deleteUser: (userId: string) => Promise<void>;
+  listUsers: () => User[];
 };
 
 const emptyData = getDefaultData();
@@ -73,6 +84,24 @@ export const useAppStore = create<StoreState>((set, get) => ({
     await saveData(data);
     set({ data, hydrated: true, loading: false, error: null });
   },
+  exportData: async () => {
+    const { data } = get();
+    return JSON.stringify(data);
+  },
+  importData: async (json) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(json);
+    } catch (error) {
+      throw new Error('Invalid JSON');
+    }
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Invalid data format');
+    }
+    const nextData = migrateData(parsed);
+    await saveData(nextData);
+    set({ data: nextData });
+  },
   createUser: async (name, extras) => {
     const { data } = get();
     const created = storageCreateUser(data, name, extras);
@@ -88,6 +117,38 @@ export const useAppStore = create<StoreState>((set, get) => ({
   addWorkoutLog: async (log) => {
     const { data } = get();
     const nextData = addOrMergeWorkoutLog(data, log);
+    await saveData(nextData);
+    set({ data: nextData });
+  },
+  deleteWorkoutLog: async (date) => {
+    const { data } = get();
+    const user = storageGetCurrentUser(data);
+    if (!user) return;
+    const logs = user.logs.filter((entry) => entry.date !== date);
+    const nextData: AppData = {
+      ...data,
+      users: {
+        ...data.users,
+        [user.id]: { ...user, logs },
+      },
+    };
+    await saveData(nextData);
+    set({ data: nextData });
+  },
+  updateWorkoutLog: async (date, log) => {
+    const { data } = get();
+    const user = storageGetCurrentUser(data);
+    if (!user) return;
+    const normalized = normalizeWorkoutLog(log);
+    const filtered = user.logs.filter((entry) => entry.date !== date);
+    const nextLogs = [...filtered, normalized].sort((a, b) => (a.date > b.date ? 1 : -1));
+    const nextData: AppData = {
+      ...data,
+      users: {
+        ...data.users,
+        [user.id]: { ...user, logs: nextLogs },
+      },
+    };
     await saveData(nextData);
     set({ data: nextData });
   },
@@ -112,14 +173,64 @@ export const useAppStore = create<StoreState>((set, get) => ({
     await saveData(nextData);
     set({ data: nextData });
   },
-  updateSettings: async (updates) => {
+  updateMeasurement: async (date, patch) => {
     const { data } = get();
+    const user = storageGetCurrentUser(data);
+    if (!user) return;
+    const existing = user.measurementLogs.find((entry) => entry.date === date);
+    if (!existing) return;
+    const normalized = normalizeMeasurementEntry({ ...existing, ...patch, date });
+    const nextLogs = user.measurementLogs.map((entry) =>
+      entry.date === date ? normalized : entry,
+    );
     const nextData: AppData = {
       ...data,
-      settings: { ...data.settings, ...updates },
+      users: {
+        ...data.users,
+        [user.id]: { ...user, measurementLogs: nextLogs },
+      },
     };
     await saveData(nextData);
     set({ data: nextData });
+  },
+  updateSettings: async (updates) => {
+    const { data } = get();
+    const nextData = storageUpdateSettings(data, updates);
+    await saveData(nextData);
+    set({ data: nextData });
+  },
+  updateCurrentUser: async (partial) => {
+    const { data } = get();
+    const user = storageGetCurrentUser(data);
+    if (!user) return;
+    const nextUser: User = { ...user, ...partial };
+    const nextData: AppData = {
+      ...data,
+      users: {
+        ...data.users,
+        [nextUser.id]: nextUser,
+      },
+    };
+    await saveData(nextData);
+    set({ data: nextData });
+  },
+  deleteUser: async (userId) => {
+    const { data } = get();
+    if (!data.users[userId]) return;
+    const nextUsers = { ...data.users };
+    delete nextUsers[userId];
+    const remainingIds = Object.keys(nextUsers);
+    const nextData: AppData = {
+      ...data,
+      users: nextUsers,
+      currentUserId: remainingIds.length ? remainingIds[0] : null,
+    };
+    await saveData(nextData);
+    set({ data: nextData });
+  },
+  listUsers: () => {
+    const { data } = get();
+    return Object.values(data.users || {});
   },
 }));
 

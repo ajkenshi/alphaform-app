@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { AppData, MeasurementLog, User, WorkoutLog } from '@/core/models';
+import type { AppData, MeasurementLog, User, WorkoutLog, WorkoutTemplate } from '@/core/models';
 import {
   normalizeMeasurementEntry,
   normalizeWorkoutLog,
+  normalizeWorkset,
   sanitizeText,
   toNumberSafe,
 } from '@/core/validation';
@@ -23,6 +24,10 @@ export function getDefaultData(): AppData {
       dateFormat: 'pretty',
       weightPrecision: 1,
       measurementUnit: 'in',
+      reminders: {
+        enabled: false,
+        time: '18:00',
+      },
     },
   };
 }
@@ -58,6 +63,16 @@ export async function resetData(): Promise<void> {
   }
 }
 
+export function updateSettings(
+  data: AppData,
+  updates: Partial<AppData['settings']>,
+): AppData {
+  return {
+    ...data,
+    settings: { ...data.settings, ...updates },
+  };
+}
+
 export function migrateData(data: any): AppData {
   const defaults = getDefaultData();
   const parsed = data && typeof data === 'object' ? data : {};
@@ -67,6 +82,10 @@ export function migrateData(data: any): AppData {
   const settings = {
     ...defaults.settings,
     ...(parsed.settings || {}),
+    reminders: {
+      ...defaults.settings.reminders,
+      ...(parsed.settings?.reminders || {}),
+    },
   };
 
   const sanitized: AppData = {
@@ -125,6 +144,7 @@ export function createUser(
     logs: [],
     measurementLogs: [],
     schedules: [],
+    workoutTemplates: [],
   };
 
   const nextUsers = { ...data.users, [id]: user };
@@ -252,6 +272,21 @@ function sanitizeUsers(input: any): Record<string, User> {
           )
         : [],
       schedules: Array.isArray(raw.schedules) ? raw.schedules : [],
+      workoutTemplates: Array.isArray(raw.workoutTemplates)
+        ? raw.workoutTemplates
+            .map((template: WorkoutTemplate) => {
+              const worksets = Array.isArray(template.worksets)
+                ? template.worksets.map((ws) => normalizeWorkset(ws))
+                : [];
+              return {
+                id: typeof template.id === 'string' ? template.id : generateId('template'),
+                name: sanitizeText(template.name, 50) || 'Template',
+                worksets,
+                createdAt: typeof template.createdAt === 'string' ? template.createdAt : undefined,
+              };
+            })
+            .filter((template: WorkoutTemplate) => template.worksets.length > 0)
+        : [],
     };
     users[user.id] = user;
   });

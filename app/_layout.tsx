@@ -1,5 +1,5 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { useEffect } from 'react';
@@ -19,12 +19,14 @@ export default function RootLayout() {
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const error = useAppStore((state) => state.error);
+  const userCount = useAppStore((state) => Object.keys(state.data.users || {}).length);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
   const showLoading = loading || !hydrated;
+  const showOnboarding = hydrated && userCount === 0;
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
@@ -43,8 +45,13 @@ export default function RootLayout() {
         </View>
       ) : (
         <>
+          {showOnboarding ? <Redirect href="/onboarding" /> : null}
           <Stack>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+            <Stack.Screen name="profile" options={{ headerShown: false, title: 'Profile' }} />
+            <Stack.Screen name="settings/backup" options={{ title: 'Backup' }} />
+            <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
             <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
           </Stack>
           <StatusBar style="auto" />

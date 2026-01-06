@@ -8,11 +8,17 @@ export type Units = 'imperial' | 'metric';
 export type DateFormat = 'pretty' | 'us' | 'eu';
 export type MeasurementUnit = 'in' | 'cm';
 
+export interface ReminderSettings {
+  enabled: boolean;
+  time: string;
+}
+
 export interface AppSettings {
   units: Units;
   dateFormat: DateFormat;
   weightPrecision: number;
   measurementUnit: MeasurementUnit;
+  reminders: ReminderSettings;
 }
 
 export interface WorksetStrength {
@@ -43,6 +49,13 @@ export interface WorkoutLog {
   name?: string;
   bodyWeight?: number | null;
   worksets: Workset[];
+}
+
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  worksets: Workset[];
+  createdAt?: string;
 }
 
 export interface MeasurementLog {
@@ -85,6 +98,7 @@ export interface User {
   logs: WorkoutLog[];
   measurementLogs: MeasurementLog[];
   schedules: ScheduleItem[];
+  workoutTemplates: WorkoutTemplate[];
 }
 
 export interface AppData {

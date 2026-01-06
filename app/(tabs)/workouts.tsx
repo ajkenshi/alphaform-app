@@ -6,13 +6,14 @@ import type { Href } from 'expo-router';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
-import { sortByDateDesc } from '@/core/date';
+import { formatDateDisplay, sortByDateDesc } from '@/core/date';
 
 export default function WorkoutsScreen() {
   const router = useRouter();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const createUser = useAppStore((state) => state.createUser);
+  const settings = useAppStore((state) => state.data.settings);
   const { user: currentUser } = useCurrentUser();
 
   const logs = useMemo(() => {
@@ -56,11 +57,18 @@ export default function WorkoutsScreen() {
           <ThemedText>No workouts yet.</ThemedText>
         ) : (
           logs.map((log) => (
-            <View key={`${log.date}-${log.name}`} style={styles.card}>
-              <ThemedText type="defaultSemiBold">{log.date}</ThemedText>
+            <Pressable
+              key={`${log.date}-${log.name}`}
+              style={styles.card}
+              onPress={() =>
+                router.push({ pathname: '/workout/[date]', params: { date: log.date } } as Href)
+              }>
+              <ThemedText type="defaultSemiBold">
+                {formatDateDisplay(log.date, settings)}
+              </ThemedText>
               <ThemedText>{log.name || 'Workout'}</ThemedText>
               <ThemedText>{log.worksets.length} sets</ThemedText>
-            </View>
+            </Pressable>
           ))
         )}
       </View>

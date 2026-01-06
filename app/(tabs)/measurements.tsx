@@ -1,81 +1,15 @@
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View, Pressable } from 'react-native';
+import { useRouter } from 'expo-router';
 
-import type { MeasurementLog } from '@/core/models';
-import { normalizeMeasurementEntry } from '@/core/validation';
-import { sortByDateDesc, todayISO } from '@/core/date';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 
 export default function MeasurementsScreen() {
+  const router = useRouter();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
-  const upsertMeasurement = useAppStore((state) => state.upsertMeasurement);
-  const { user: currentUser } = useCurrentUser();
-  const settings = useAppStore((state) => state.data.settings);
-
-  const [date, setDate] = useState(todayISO);
-  const [fields, setFields] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState('');
-
-  const measurementUnit = settings.measurementUnit === 'cm' ? 'cm' : 'in';
-  const weightUnit = settings.units === 'metric' ? 'kg' : 'lbs';
-
-  const entries = useMemo(() => {
-    if (!currentUser?.measurementLogs) return [];
-    return sortByDateDesc(currentUser.measurementLogs);
-  }, [currentUser]);
-
-  const updateField = (key: string, value: string) => {
-    setFields((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const resetForm = () => {
-    setDate(todayISO());
-    setFields({});
-  };
-
-  const toNumber = (value: string): number | null => {
-    const num = parseFloat(value);
-    return Number.isNaN(num) ? null : num;
-  };
-
-  const handleSave = async () => {
-    setMessage('');
-    if (!date) {
-      setMessage('Enter a date.');
-      return;
-    }
-
-  const entry: MeasurementLog = { date };
-  const mutableEntry = entry as MeasurementLog & Record<string, number | undefined>;
-    const keys = ['chest', 'arms', 'waist', 'hips', 'thighs', 'calves', 'neck', 'weight'];
-    let hasValue = false;
-
-    keys.forEach((key) => {
-      const val = toNumber(fields[key] || '');
-      if (val === null) return;
-    if (key === 'weight') {
-      entry.weight = settings.units === 'metric' ? val / 0.45359237 : val;
-    } else if (settings.measurementUnit === 'cm') {
-      mutableEntry[key] = val / 2.54;
-    } else {
-      mutableEntry[key] = val;
-    }
-      hasValue = true;
-    });
-
-    if (!hasValue) {
-      setMessage('Add at least one measurement.');
-      return;
-    }
-
-    const normalized = normalizeMeasurementEntry(entry);
-    await upsertMeasurement(normalized);
-    setMessage('Measurements saved.');
-    resetForm();
-  };
+  const { user } = useCurrentUser();
 
   if (!hydrated || loading) {
     return (
@@ -88,101 +22,30 @@ export default function MeasurementsScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <ThemedText type="title">Measurements</ThemedText>
-      <ThemedText type="subtitle">New entry</ThemedText>
-
-      <TextInput
-        style={styles.input}
-        value={date}
-        onChangeText={setDate}
-        placeholder="YYYY-MM-DD"
-        autoCapitalize="none"
-      />
-
-      {[
-        { key: 'chest', label: `Chest (${measurementUnit})` },
-        { key: 'arms', label: `Arms (${measurementUnit})` },
-        { key: 'waist', label: `Waist (${measurementUnit})` },
-        { key: 'hips', label: `Hips (${measurementUnit})` },
-        { key: 'thighs', label: `Thighs (${measurementUnit})` },
-        { key: 'calves', label: `Calves (${measurementUnit})` },
-        { key: 'neck', label: `Neck (${measurementUnit})` },
-        { key: 'weight', label: `Weight (${weightUnit})` },
-      ].map((field) => (
-        <TextInput
-          key={field.key}
-          style={styles.input}
-          value={fields[field.key] || ''}
-          onChangeText={(value) => updateField(field.key, value)}
-          placeholder={field.label}
-          keyboardType="numeric"
-        />
-      ))}
-
-      <Pressable onPress={handleSave} style={styles.primaryButton}>
-        <ThemedText style={styles.primaryButtonText}>Save measurements</ThemedText>
-      </Pressable>
-      {message ? <ThemedText>{message}</ThemedText> : null}
+      <ThemedText type="subtitle">
+        {user ? `Current user: ${user.name}` : 'No user selected'}
+      </ThemedText>
 
       <View style={styles.section}>
-        <ThemedText type="subtitle">Recent measurements</ThemedText>
-        {entries.length === 0 ? (
-          <ThemedText>No measurements yet.</ThemedText>
-        ) : (
-          entries.slice(0, 10).map((entry) => (
-            <View key={entry.date} style={styles.card}>
-              <ThemedText type="defaultSemiBold">{entry.date}</ThemedText>
-              <ThemedText numberOfLines={2}>
-                {formatMeasurementSummary(entry, settings.measurementUnit, settings.units)}
-              </ThemedText>
-            </View>
-          ))
-        )}
+        <Pressable
+          style={styles.primaryButton}
+          onPress={() => router.push('/measurements/new' as const)}>
+          <ThemedText style={styles.primaryButtonText}>New Measurement</ThemedText>
+        </Pressable>
+        <Pressable
+          style={styles.secondaryButton}
+          onPress={() => router.push('/measurements/history' as const)}>
+          <ThemedText style={styles.secondaryButtonText}>View History</ThemedText>
+        </Pressable>
       </View>
     </ScrollView>
   );
-}
-
-function formatMeasurementSummary(
-  entry: MeasurementLog,
-  measurementUnit: 'in' | 'cm',
-  units: 'imperial' | 'metric',
-): string {
-  const parts: string[] = [];
-  const factor = measurementUnit === 'cm' ? 2.54 : 1;
-  const keys: Array<keyof MeasurementLog> = [
-    'chest',
-    'arms',
-    'waist',
-    'hips',
-    'thighs',
-    'calves',
-    'neck',
-  ];
-
-  keys.forEach((key) => {
-    const val = entry[key];
-    if (typeof val !== 'number' || Number.isNaN(val)) return;
-    parts.push(`${key}: ${(val * factor).toFixed(1)} ${measurementUnit}`);
-  });
-
-  if (typeof entry.weight === 'number') {
-    const weight = units === 'metric' ? entry.weight * 0.45359237 : entry.weight;
-    parts.push(`weight: ${weight.toFixed(1)} ${units === 'metric' ? 'kg' : 'lbs'}`);
-  }
-
-  return parts.length ? parts.join(' | ') : 'No values';
 }
 
 const styles = StyleSheet.create({
   container: {
     padding: 16,
     gap: 12,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#c7c7c7',
-    borderRadius: 10,
-    padding: 10,
   },
   primaryButton: {
     backgroundColor: '#0a7ea4',
@@ -193,15 +56,18 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     color: '#fff',
   },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: '#c7c7c7',
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  secondaryButtonText: {
+    color: '#0a7ea4',
+  },
   section: {
     marginTop: 12,
     gap: 8,
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: '#e3e3e3',
-    borderRadius: 12,
-    padding: 12,
-    gap: 6,
   },
 });

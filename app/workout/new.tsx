@@ -1,19 +1,28 @@
-﻿import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { EXERCISE_LIBRARY, getExerciseName } from '@/core/exerciseLibrary';
-import type { Workset } from '@/core/models';
+import { getExerciseName } from '@/core/exerciseLibrary';
+import type { WorkoutTemplate, Workset } from '@/core/models';
 import { normalizeWorkoutLog, normalizeWorkset } from '@/core/validation';
 import { todayISO } from '@/core/date';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
+import { generateId } from '@/core/ids';
 
 export default function NewWorkoutScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    exerciseId?: string;
+    exerciseName?: string;
+    group?: string;
+    templateId?: string;
+  }>();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const addWorkoutLog = useAppStore((state) => state.addWorkoutLog);
+  const updateCurrentUser = useAppStore((state) => state.updateCurrentUser);
+  const settings = useAppStore((state) => state.data.settings);
   const { user } = useCurrentUser();
 
   const [date, setDate] = useState(todayISO);
@@ -28,23 +37,31 @@ export default function NewWorkoutScreen() {
   const [distance, setDistance] = useState('');
   const [message, setMessage] = useState('');
   const [worksets, setWorksets] = useState<Workset[]>([]);
+  const [templateName, setTemplateName] = useState('');
+  const weightUnit = settings.units === 'metric' ? 'kg' : 'lbs';
+  const distanceUnit = settings.units === 'metric' ? 'km' : 'mi';
 
-  const groupOptions = useMemo(() => {
-    const keys = Object.keys(EXERCISE_LIBRARY);
-    const filtered = type === 'cardio'
-      ? keys.filter((key) => key === 'cardio')
-      : keys.filter((key) => key !== 'cardio');
-    return filtered
-      .map((key) => ({ key, label: labelFromGroupKey(key) }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [type]);
+  useEffect(() => {
+    if (!params) return;
+    const nextGroup = params.group ? String(params.group) : '';
+    const nextExerciseId = params.exerciseId ? String(params.exerciseId) : '';
+    if (nextGroup) setGroupKey(nextGroup);
+    if (nextExerciseId) setExerciseId(nextExerciseId);
+  }, [params.group, params.exerciseId]);
 
-  const exerciseOptions = useMemo(() => {
-    if (!groupKey || !EXERCISE_LIBRARY[groupKey]) return [];
-    return EXERCISE_LIBRARY[groupKey]
-      .map((ex) => ({ id: ex.id, name: ex.name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [groupKey]);
+  useEffect(() => {
+    if (!user || !params?.templateId) return;
+    const templateId = String(params.templateId);
+    const template = (user.workoutTemplates || []).find((item) => item.id === templateId);
+    if (!template) return;
+    setWorksets(template.worksets || []);
+    setName(template.name || '');
+  }, [user, params.templateId]);
+
+  const selectedExerciseName = useMemo(() => {
+    if (!exerciseId) return '';
+    return getExerciseName(exerciseId) ?? exerciseId;
+  }, [exerciseId]);
 
   const handleAddWorkset = () => {
     setMessage('');
@@ -108,6 +125,32 @@ export default function NewWorkoutScreen() {
     router.replace({ pathname: '/(tabs)/workouts' });
   };
 
+  const handleSaveTemplate = async () => {
+    setMessage('');
+    if (!user) {
+      setMessage('Create a user first.');
+      return;
+    }
+    if (!templateName.trim()) {
+      setMessage('Enter a template name.');
+      return;
+    }
+    if (!worksets.length) {
+      setMessage('Add at least one workset.');
+      return;
+    }
+    const template: WorkoutTemplate = {
+      id: generateId('template'),
+      name: templateName.trim(),
+      worksets: worksets.map((ws) => ({ ...ws })),
+      createdAt: new Date().toISOString(),
+    };
+    const existing = user.workoutTemplates || [];
+    await updateCurrentUser({ workoutTemplates: [...existing, template] });
+    setTemplateName('');
+    setMessage('Template saved.');
+  };
+
   if (!hydrated || loading) {
     return (
       <View style={styles.container}>
@@ -120,6 +163,10 @@ export default function NewWorkoutScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <ThemedText type="title">New Workout</ThemedText>
       <ThemedText type="subtitle">{user ? user.name : 'No user selected'}</ThemedText>
+
+      <Pressable style={styles.secondaryButton} onPress={() => router.push('/workout/templates' as const)}>
+        <ThemedText style={styles.secondaryButtonText}>Use Template</ThemedText>
+      </Pressable>
 
       <TextInput
         style={styles.input}
@@ -151,31 +198,15 @@ export default function NewWorkoutScreen() {
         ))}
       </View>
 
-      <ThemedText type="defaultSemiBold">Group</ThemedText>
-      <View style={styles.chipRow}>
-        {groupOptions.map((group) => (
-          <Pressable
-            key={group.key}
-            onPress={() => {
-              setGroupKey(group.key);
-              setExerciseId('');
-            }}
-            style={[styles.chip, groupKey === group.key ? styles.chipActive : null]}>
-            <ThemedText>{group.label}</ThemedText>
-          </Pressable>
-        ))}
-      </View>
-
       <ThemedText type="defaultSemiBold">Exercise</ThemedText>
-      <View style={styles.chipRow}>
-        {exerciseOptions.map((ex) => (
-          <Pressable
-            key={ex.id}
-            onPress={() => setExerciseId(ex.id)}
-            style={[styles.chip, exerciseId === ex.id ? styles.chipActive : null]}>
-            <ThemedText>{ex.name}</ThemedText>
-          </Pressable>
-        ))}
+      <View style={styles.selectionCard}>
+        <ThemedText>{groupKey ? `Group: ${labelFromGroupKey(groupKey)}` : 'Group: None'}</ThemedText>
+        <ThemedText>{selectedExerciseName ? `Exercise: ${selectedExerciseName}` : 'Exercise: None'}</ThemedText>
+        <Pressable
+          style={styles.secondaryButton}
+          onPress={() => router.push({ pathname: '/workout/pick-exercise', params: { type } })}>
+          <ThemedText style={styles.secondaryButtonText}>Pick Exercise</ThemedText>
+        </Pressable>
       </View>
 
       {type === 'cardio' ? (
@@ -191,7 +222,7 @@ export default function NewWorkoutScreen() {
             style={styles.input}
             value={distance}
             onChangeText={setDistance}
-            placeholder="Distance (optional)"
+            placeholder={`Distance (${distanceUnit}, optional)`}
             keyboardType="numeric"
           />
         </>
@@ -215,7 +246,7 @@ export default function NewWorkoutScreen() {
             style={styles.input}
             value={weight}
             onChangeText={setWeight}
-            placeholder="Weight"
+            placeholder={`Weight (${weightUnit})`}
             keyboardType="numeric"
           />
         </>
@@ -252,6 +283,19 @@ export default function NewWorkoutScreen() {
       <Pressable style={styles.primaryButton} onPress={handleSave}>
         <ThemedText style={styles.primaryButtonText}>Save Workout</ThemedText>
       </Pressable>
+
+      <View style={styles.section}>
+        <ThemedText type="subtitle">Save as template</ThemedText>
+        <TextInput
+          style={styles.input}
+          value={templateName}
+          onChangeText={setTemplateName}
+          placeholder="Template name"
+        />
+        <Pressable style={styles.secondaryButton} onPress={handleSaveTemplate}>
+          <ThemedText style={styles.secondaryButtonText}>Save Template</ThemedText>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
@@ -282,6 +326,13 @@ const styles = StyleSheet.create({
   chipActive: {
     borderColor: '#0a7ea4',
     backgroundColor: 'rgba(10, 126, 164, 0.15)',
+  },
+  selectionCard: {
+    borderWidth: 1,
+    borderColor: '#e3e3e3',
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
   },
   primaryButton: {
     backgroundColor: '#0a7ea4',
