@@ -9,7 +9,7 @@ export default function MeasurementsScreen() {
   const router = useRouter();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
-  const { user } = useCurrentUser();
+  const user = useCurrentUser();
 
   if (!hydrated || loading) {
     return (

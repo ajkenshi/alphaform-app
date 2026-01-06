@@ -10,7 +10,7 @@ export default function WorkoutTemplatesScreen() {
   const router = useRouter();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
-  const { user } = useCurrentUser();
+  const user = useCurrentUser();
 
   const templates = useMemo(() => {
     if (!user?.workoutTemplates) return [];

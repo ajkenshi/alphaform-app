@@ -17,7 +17,7 @@ export default function WorkoutDetailScreen() {
   const loading = useAppStore((state) => state.loading);
   const deleteWorkoutLog = useAppStore((state) => state.deleteWorkoutLog);
   const settings = useAppStore((state) => state.data.settings);
-  const { user } = useCurrentUser();
+  const user = useCurrentUser();
 
   const date = typeof params.date === 'string' ? params.date : '';
 

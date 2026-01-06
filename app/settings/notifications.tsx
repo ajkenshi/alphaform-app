@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
+import type { NotificationTriggerInput } from 'expo-notifications';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -20,9 +21,12 @@ export default function NotificationsScreen() {
 
   const isEnabled = reminders?.enabled === true;
   const isValidTime = useMemo(() => validateTime(time), [time]);
+  const isExpoGo = Constants.appOwnership === 'expo';
 
   useEffect(() => {
-    void loadPermissions();
+    if (!isExpoGo) {
+      void loadPermissions();
+    }
   }, []);
 
   useEffect(() => {
@@ -32,17 +36,21 @@ export default function NotificationsScreen() {
   }, [reminders?.time, time]);
 
   async function loadPermissions() {
+    const Notifications = await getNotificationsModule();
     const current = await Notifications.getPermissionsAsync();
     setPermission(current.status as PermissionState);
   }
 
   async function requestPermission() {
+    if (isExpoGo) return;
+    const Notifications = await getNotificationsModule();
     const result = await Notifications.requestPermissionsAsync();
     setPermission(result.status as PermissionState);
   }
 
   async function ensureChannel() {
     if (Platform.OS !== 'android') return;
+    const Notifications = await getNotificationsModule();
     await Notifications.setNotificationChannelAsync('workout-reminders', {
       name: 'Workout reminders',
       importance: Notifications.AndroidImportance.DEFAULT,
@@ -50,6 +58,14 @@ export default function NotificationsScreen() {
   }
 
   async function scheduleReminder(nextTime: string) {
+    if (isExpoGo) {
+      Alert.alert(
+        'Development build required',
+        'Notifications require a development build on Android. Expo Go no longer supports push notifications.',
+      );
+      return;
+    }
+
     if (!isValidTimeString(nextTime)) {
       Alert.alert('Invalid time', 'Use HH:MM format.');
       return;
@@ -68,14 +84,16 @@ export default function NotificationsScreen() {
 
     setBusy(true);
     try {
+      const Notifications = await getNotificationsModule();
       await ensureChannel();
       await Notifications.cancelAllScheduledNotificationsAsync();
+      const trigger = { type: 'daily', hour, minute } as NotificationTriggerInput;
       await Notifications.scheduleNotificationAsync({
         content: {
           title: 'Workout reminder',
           body: 'Time to log your workout.',
         },
-        trigger: { hour, minute, repeats: true },
+        trigger,
       });
 
       await updateSettings({
@@ -92,8 +110,17 @@ export default function NotificationsScreen() {
   }
 
   async function disableReminder() {
+    if (isExpoGo) {
+      Alert.alert(
+        'Development build required',
+        'Notifications require a development build on Android. Expo Go no longer supports push notifications.',
+      );
+      return;
+    }
+
     setBusy(true);
     try {
+      const Notifications = await getNotificationsModule();
       await Notifications.cancelAllScheduledNotificationsAsync();
       await updateSettings({
         reminders: {
@@ -122,8 +149,13 @@ export default function NotificationsScreen() {
 
       <ThemedView style={styles.card}>
         <ThemedText type="subtitle">Permission</ThemedText>
-        <ThemedText>Current status: {statusLabel}</ThemedText>
-        <Pressable style={styles.secondaryButton} onPress={() => void requestPermission()}>
+        <ThemedText>
+          {isExpoGo ? 'Unavailable in Expo Go (use a dev build).' : `Current status: ${statusLabel}`}
+        </ThemedText>
+        <Pressable
+          style={styles.secondaryButton}
+          onPress={() => void requestPermission()}
+          disabled={isExpoGo}>
           <ThemedText style={styles.secondaryButtonText}>Request Permission</ThemedText>
         </Pressable>
       </ThemedView>
@@ -144,7 +176,7 @@ export default function NotificationsScreen() {
           <Pressable
             style={styles.primaryButton}
             onPress={() => void scheduleReminder(time)}
-            disabled={busy || !isValidTime}>
+            disabled={busy || !isValidTime || isExpoGo}>
             <ThemedText style={styles.primaryButtonText}>
               {isEnabled ? 'Update Reminder' : 'Enable Reminder'}
             </ThemedText>
@@ -152,7 +184,7 @@ export default function NotificationsScreen() {
           <Pressable
             style={styles.secondaryButton}
             onPress={() => void disableReminder()}
-            disabled={busy || !isEnabled}>
+            disabled={busy || !isEnabled || isExpoGo}>
             <ThemedText style={styles.secondaryButtonText}>Disable</ThemedText>
           </Pressable>
         </View>
@@ -170,6 +202,11 @@ function isValidTimeString(value: string): boolean {
   const [hour, minute] = value.split(':').map((part) => Number(part));
   if (Number.isNaN(hour) || Number.isNaN(minute)) return false;
   return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
+}
+
+async function getNotificationsModule() {
+  const mod = await import('expo-notifications');
+  return mod;
 }
 
 const styles = StyleSheet.create({

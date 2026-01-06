@@ -234,11 +234,12 @@ export const useAppStore = create<StoreState>((set, get) => ({
   },
 }));
 
-export function useCurrentUser(): { user: User | null; userId: string | null } {
-  return useAppStore((state) => {
-    const user = storageGetCurrentUser(state.data);
-    return { user, userId: state.data.currentUserId };
-  });
+export function useCurrentUser(): User | null {
+  return useAppStore((state) => storageGetCurrentUser(state.data));
+}
+
+export function useCurrentUserId(): string | null {
+  return useAppStore((state) => state.data.currentUserId);
 }
 
 function getEntryCounts(data: AppData): { workouts: number; measurements: number } {

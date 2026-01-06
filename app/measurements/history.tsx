@@ -15,7 +15,7 @@ export default function MeasurementHistoryScreen() {
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const settings = useAppStore((state) => state.data.settings);
-  const { user } = useCurrentUser();
+  const user = useCurrentUser();
   const [range, setRange] = useState<RangeKey>('30');
 
   const entries = useMemo(() => {

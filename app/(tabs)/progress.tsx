@@ -9,7 +9,7 @@ import { getMeasurementTrends, getPRs, getTopExercises, getWorkoutStats } from '
 export default function ProgressScreen() {
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
-  const { user: currentUser } = useCurrentUser();
+  const currentUser = useCurrentUser();
   const settings = useAppStore((state) => state.data.settings);
 
   const summary = useMemo(() => {

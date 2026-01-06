@@ -14,7 +14,7 @@ export default function WorkoutsScreen() {
   const loading = useAppStore((state) => state.loading);
   const createUser = useAppStore((state) => state.createUser);
   const settings = useAppStore((state) => state.data.settings);
-  const { user: currentUser } = useCurrentUser();
+  const currentUser = useCurrentUser();
 
   const logs = useMemo(() => {
     if (!currentUser?.logs) return [];

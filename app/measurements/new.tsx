@@ -18,7 +18,7 @@ export default function MeasurementNewScreen() {
   const updateMeasurement = useAppStore((state) => state.updateMeasurement);
   const deleteMeasurement = useAppStore((state) => state.deleteMeasurement);
   const settings = useAppStore((state) => state.data.settings);
-  const { user } = useCurrentUser();
+  const user = useCurrentUser();
 
   const measurementUnit = settings.measurementUnit === 'cm' ? 'cm' : 'in';
   const weightUnit = settings.units === 'metric' ? 'kg' : 'lbs';

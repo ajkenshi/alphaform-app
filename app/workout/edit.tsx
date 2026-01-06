@@ -15,7 +15,7 @@ export default function EditWorkoutScreen() {
   const loading = useAppStore((state) => state.loading);
   const updateWorkoutLog = useAppStore((state) => state.updateWorkoutLog);
   const settings = useAppStore((state) => state.data.settings);
-  const { user } = useCurrentUser();
+  const user = useCurrentUser();
 
   const originalDate = typeof params.date === 'string' ? params.date : '';
 

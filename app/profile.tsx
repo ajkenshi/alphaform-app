@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { sanitizeText, toNumberSafe } from '@/core/validation';
-import { useAppStore, useCurrentUser } from '@/state/useAppStore';
+import { useAppStore, useCurrentUser, useCurrentUserId } from '@/state/useAppStore';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -13,7 +13,8 @@ export default function ProfileScreen() {
   const loading = useAppStore((state) => state.loading);
   const updateCurrentUser = useAppStore((state) => state.updateCurrentUser);
   const deleteUser = useAppStore((state) => state.deleteUser);
-  const { user, userId } = useCurrentUser();
+  const user = useCurrentUser();
+  const userId = useCurrentUserId();
 
   const [name, setName] = useState('');
   const [age, setAge] = useState('');

@@ -23,7 +23,7 @@ export default function NewWorkoutScreen() {
   const addWorkoutLog = useAppStore((state) => state.addWorkoutLog);
   const updateCurrentUser = useAppStore((state) => state.updateCurrentUser);
   const settings = useAppStore((state) => state.data.settings);
-  const { user } = useCurrentUser();
+  const user = useCurrentUser();
 
   const [date, setDate] = useState(todayISO);
   const [name, setName] = useState('');
