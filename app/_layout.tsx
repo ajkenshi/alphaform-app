@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { useEffect } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useFonts } from 'expo-font';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAppStore } from '@/state/useAppStore';
@@ -21,12 +22,18 @@ export default function RootLayout() {
   const loading = useAppStore((state) => state.loading);
   const error = useAppStore((state) => state.error);
   const userCount = useAppStore((state) => Object.keys(state.data.users || {}).length);
+  const [fontsLoaded] = useFonts({
+    'Outfit-Regular': require('../assets/fonts/Outfit,Rasa/Outfit/static/Outfit-Regular.ttf'),
+    'Outfit-Medium': require('../assets/fonts/Outfit,Rasa/Outfit/static/Outfit-Medium.ttf'),
+    'Outfit-SemiBold': require('../assets/fonts/Outfit,Rasa/Outfit/static/Outfit-SemiBold.ttf'),
+    'Outfit-Bold': require('../assets/fonts/Outfit,Rasa/Outfit/static/Outfit-Bold.ttf'),
+  });
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
-  const showLoading = loading || !hydrated;
+  const showLoading = loading || !hydrated || !fontsLoaded;
   const showOnboarding = hydrated && userCount === 0;
 
   return (

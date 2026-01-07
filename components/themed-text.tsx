@@ -43,18 +43,16 @@ const styles = StyleSheet.create({
   defaultSemiBold: {
     fontSize: theme.typography.body.fontSize,
     lineHeight: 22,
-    fontWeight: '600',
-    fontFamily: theme.typography.body.fontFamily,
+    fontFamily: 'Outfit-SemiBold',
   },
   title: {
-    fontSize: 28,
-    fontWeight: '700',
+    fontSize: theme.typography.title.fontSize,
     lineHeight: 32,
     fontFamily: theme.typography.title.fontFamily,
   },
   subtitle: {
     fontSize: theme.typography.subtitle.fontSize,
-    fontWeight: theme.typography.subtitle.fontWeight as '600',
+    lineHeight: 24,
     fontFamily: theme.typography.subtitle.fontFamily,
   },
   link: {

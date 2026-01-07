@@ -47,61 +47,66 @@ export default function MeasurementsScreen() {
         See workouts and measurements in a monthly view.
       </ThemedText>
 
-      <SegmentedControl
-        value={mode}
-        options={[
-          { label: 'Workouts', value: 'workouts' },
-          { label: 'Measurements', value: 'measurements' },
-          { label: 'Weight', value: 'weight' },
-        ]}
-        onChange={setMode}
-      />
-
-      <GlassCard variant="elevated">
-        <View style={styles.monthRow}>
-          <Pressable style={styles.navButton} onPress={() => setViewDate(prevMonth(viewDate))}>
-            <ThemedText style={styles.navText}>Prev</ThemedText>
-          </Pressable>
-          <ThemedText type="subtitle">{monthLabel}</ThemedText>
-          <Pressable style={styles.navButton} onPress={() => setViewDate(nextMonth(viewDate))}>
-            <ThemedText style={styles.navText}>Next</ThemedText>
-          </Pressable>
+      <View style={styles.calendarShell}>
+        <View style={styles.calendarControls}>
+          <SegmentedControl
+            value={mode}
+            options={[
+              { label: 'Workouts', value: 'workouts' },
+              { label: 'Measurements', value: 'measurements' },
+              { label: 'Weight', value: 'weight' },
+            ]}
+            onChange={setMode}
+          />
+          <View style={styles.calendarNav}>
+            <Pressable style={styles.navButton} onPress={() => setViewDate(prevMonth(viewDate))}>
+              <ThemedText style={styles.navText}>Prev</ThemedText>
+            </Pressable>
+            <ThemedText style={styles.monthLabel}>{monthLabel}</ThemedText>
+            <Pressable style={styles.navButton} onPress={() => setViewDate(nextMonth(viewDate))}>
+              <ThemedText style={styles.navText}>Next</ThemedText>
+            </Pressable>
+          </View>
         </View>
 
-        <View style={styles.weekHeader}>
-          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-            <ThemedText key={day} style={styles.weekText}>{day}</ThemedText>
-          ))}
-        </View>
+        <GlassCard variant="elevated">
+          <View style={styles.weekHeader}>
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+              <ThemedText key={day} style={styles.weekText}>{day}</ThemedText>
+            ))}
+          </View>
 
-        <View style={styles.grid}>
-          {calendarDays.map((cell, idx) => {
-            if (!cell) {
-              return <View key={`empty-${idx}`} style={styles.dayCell} />;
-            }
-            const { dateStr, day } = cell;
-            const dayEntries = entries.get(dateStr) ?? [];
-            const isSelected = selectedDate === dateStr;
-            return (
-              <Pressable
-                key={dateStr}
-                style={[styles.dayCell, isSelected ? styles.daySelected : null]}
-                onPress={() => setSelectedDate(dateStr)}>
-                <ThemedText style={styles.dayText}>{day}</ThemedText>
-                {dayEntries.length ? (
-                  <View style={styles.dot} />
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      </GlassCard>
+          <View style={styles.grid}>
+            {calendarDays.map((cell, idx) => {
+              if (!cell) {
+                return <View key={`empty-${idx}`} style={[styles.dayCell, styles.dayEmpty]} />;
+              }
+              const { dateStr, day } = cell;
+              const dayEntries = entries.get(dateStr) ?? [];
+              const isSelected = selectedDate === dateStr;
+              return (
+                <Pressable
+                  key={dateStr}
+                  style={[
+                    styles.dayCell,
+                    dayEntries.length ? styles.dayHasEntry : null,
+                    isSelected ? styles.daySelected : null,
+                  ]}
+                  onPress={() => setSelectedDate(dateStr)}>
+                  <ThemedText style={styles.dayText}>{day}</ThemedText>
+                  {dayEntries.length ? <View style={styles.dot} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </GlassCard>
+      </View>
 
       <GlassCard>
         <View style={styles.cardHeader}>
           <ThemedText type="subtitle">Day details</ThemedText>
-          <Pill variant="outline">
-            <ThemedText style={styles.pillText}>{capitalize(mode)}</ThemedText>
+          <Pill variant="neutral" style={styles.badgeSoft}>
+            <ThemedText style={styles.badgeText}>{capitalize(mode)}</ThemedText>
           </Pill>
         </View>
         {!selectedDate ? (
@@ -110,10 +115,10 @@ export default function MeasurementsScreen() {
           <ThemedText style={styles.mutedText}>No entries for this day.</ThemedText>
         ) : (
           selectedEntries.map((entry, index) => (
-            <View key={`${selectedDate}-${index}`} style={styles.detailRow}>
+            <View key={`${selectedDate}-${index}`} style={styles.detailItem}>
               <ThemedText type="defaultSemiBold">{entry.title}</ThemedText>
               {entry.subtitle ? (
-                <ThemedText style={styles.mutedText}>{entry.subtitle}</ThemedText>
+                <ThemedText style={styles.detailSubtitle}>{entry.subtitle}</ThemedText>
               ) : null}
             </View>
           ))
@@ -123,8 +128,8 @@ export default function MeasurementsScreen() {
       <GlassCard>
         <View style={styles.cardHeader}>
           <ThemedText type="subtitle">Manage schedules</ThemedText>
-          <Pill variant="outline">
-            <ThemedText style={styles.pillText}>{capitalize(mode)}</ThemedText>
+          <Pill variant="neutral" style={styles.badgeSoft}>
+            <ThemedText style={styles.badgeText}>Workouts</ThemedText>
           </Pill>
         </View>
         {user?.schedules?.length ? (
@@ -153,24 +158,47 @@ const styles = StyleSheet.create({
   mutedText: {
     color: theme.colors.mutedText,
   },
-  monthRow: {
+  badgeSoft: {
+    backgroundColor: 'rgba(20, 27, 60, 0.9)',
+  },
+  badgeText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  calendarShell: {
+    gap: theme.spacing.md,
+  },
+  calendarControls: {
+    gap: theme.spacing.sm,
+  },
+  calendarNav: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
   },
   navButton: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(86, 112, 194, 0.9)',
     borderRadius: theme.radii.sm,
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.xs + 2,
+    backgroundColor: 'rgba(11, 20, 40, 0.8)',
   },
   navText: {
-    color: theme.colors.mutedText,
+    color: theme.colors.text,
+    fontSize: 12,
+  },
+  monthLabel: {
+    fontWeight: '600',
+    minWidth: 140,
+    textAlign: 'center',
   },
   weekHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    marginBottom: theme.spacing.sm,
   },
   weekText: {
     width: `${100 / 7}%`,
@@ -181,22 +209,30 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: theme.spacing.sm,
+    gap: theme.spacing.xs,
   },
   dayCell: {
-    width: '13%',
+    width: `${100 / 7}%`,
     minHeight: 44,
     borderRadius: theme.radii.sm,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(80, 110, 200, 0.25)',
     paddingVertical: theme.spacing.xs,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(12, 18, 38, 0.85)',
+  },
+  dayEmpty: {
+    backgroundColor: 'transparent',
+    borderStyle: 'dashed',
+    borderColor: 'rgba(60, 76, 140, 0.25)',
+  },
+  dayHasEntry: {
+    borderColor: 'rgba(75, 140, 255, 0.7)',
   },
   daySelected: {
-    borderColor: theme.colors.accentBlue,
-    backgroundColor: theme.colors.accentBlueSoft,
+    borderColor: 'rgba(124, 255, 196, 0.9)',
+    backgroundColor: 'rgba(75, 140, 255, 0.3)',
   },
   dayText: {
     fontSize: 12,
@@ -214,13 +250,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: theme.spacing.md,
   },
-  pillText: {
-    color: theme.colors.text,
-    fontSize: 12,
-  },
-  detailRow: {
+  detailItem: {
     gap: theme.spacing.xs,
-    paddingVertical: theme.spacing.xs,
+    padding: theme.spacing.sm,
+    borderRadius: theme.radii.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(80, 110, 200, 0.25)',
+    backgroundColor: 'rgba(12, 18, 38, 0.85)',
+  },
+  detailSubtitle: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
   },
   scheduleRow: {
     gap: theme.spacing.sm,
@@ -232,13 +272,14 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(124, 255, 196, 0.12)',
     paddingVertical: theme.spacing.xs + 2,
     paddingHorizontal: theme.spacing.md,
     borderRadius: theme.radii.sm,
+    backgroundColor: 'transparent',
   },
   secondaryButtonText: {
-    color: theme.colors.accentBlue,
+    color: theme.colors.mutedText,
   },
   dangerButton: {
     borderWidth: 1,

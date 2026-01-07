@@ -62,14 +62,14 @@ export default function DashboardScreen() {
       <ThemedText type="title">Dashboard</ThemedText>
 
       <GlassCard variant="elevated">
-        <View style={styles.cardHeader}>
+        <View style={styles.cardHeaderInline}>
           <View>
             <ThemedText type="subtitle">Profile</ThemedText>
             <ThemedText style={styles.mutedText}>Quick summary of your character</ThemedText>
           </View>
           <View style={styles.headerActions}>
-            <Pill variant="outline">
-              <ThemedText style={styles.pillText}>Active character</ThemedText>
+            <Pill variant="neutral" style={styles.badgeSoft}>
+              <ThemedText style={styles.badgeText}>Active character</ThemedText>
             </Pill>
             <IconButton
               variant="danger"
@@ -79,32 +79,39 @@ export default function DashboardScreen() {
           </View>
         </View>
 
-        <View style={styles.profileRow}>
-          <View style={styles.profileLeft}>
-            <ThemedText type="defaultSemiBold">{user?.name || 'Unnamed'}</ThemedText>
-            <ThemedText style={styles.mutedText}>
+        <View style={styles.profileMain}>
+          <View style={styles.profileIdentityChip}>
+            <View style={styles.chipGlow} />
+            <ThemedText type="defaultSemiBold" style={styles.profileName}>
+              {user?.name || 'Unnamed'}
+            </ThemedText>
+            <ThemedText style={styles.profileMeta}>
               {user?.age ? `${user.age} years` : '-'} - {formatHeight(user)}
             </ThemedText>
-            <ThemedText style={styles.mutedText}>
-              Body fat: {typeof user?.bodyFat === 'number' ? `${user.bodyFat.toFixed(1)}%` : '-'}
+            <ThemedText style={styles.profileMeta}>
+              Body fat:{' '}
+              <ThemedText style={styles.mutedText}>
+                {typeof user?.bodyFat === 'number' ? `${user.bodyFat.toFixed(1)}%` : '-'}
+              </ThemedText>
             </ThemedText>
           </View>
-          <View style={styles.profileRight}>
-            <ThemedText style={styles.mutedText}>Current weight</ThemedText>
-            <ThemedText style={styles.weightText}>{formattedWeight}</ThemedText>
-            <ThemedText style={styles.mutedText}>Goal {goalWeight}</ThemedText>
+          <View style={styles.profileWeightChip}>
+            <View style={styles.chipGlow} />
+            <ThemedText style={styles.labelSmall}>Current weight</ThemedText>
+            <ThemedText style={styles.profileWeight}>{formattedWeight}</ThemedText>
+            <ThemedText style={styles.labelSmall}>Goal: {goalWeight}</ThemedText>
           </View>
         </View>
       </GlassCard>
 
       <GlassCard>
-        <View style={styles.cardHeader}>
+        <View style={styles.cardHeaderInline}>
           <View>
             <ThemedText type="subtitle">Recent activity</ThemedText>
             <ThemedText style={styles.mutedText}>Your latest workout sessions</ThemedText>
           </View>
-          <Pill variant="outline">
-            <ThemedText style={styles.pillText}>Timeline</ThemedText>
+          <Pill variant="neutral" style={styles.badgeSoft}>
+            <ThemedText style={styles.badgeText}>Timeline</ThemedText>
           </Pill>
         </View>
 
@@ -113,14 +120,18 @@ export default function DashboardScreen() {
         ) : (
           recentLogs.map((log, index) => {
             const volume = computeWorkoutVolume(log);
+            const isLast = index === recentLogs.length - 1;
             return (
               <View key={log.date} style={styles.activityRow}>
-                <View
-                  style={[
-                    styles.activityDot,
-                    index === 0 ? styles.activityDotActive : styles.activityDotMuted,
-                  ]}
-                />
+                <View style={styles.timelineMarker}>
+                  <View
+                    style={[
+                      styles.activityDot,
+                      index === 0 ? styles.activityDotActive : styles.activityDotMuted,
+                    ]}
+                  />
+                  {!isLast ? <View style={styles.timelineLine} /> : null}
+                </View>
                 <View style={styles.activityContent}>
                   <ThemedText type="defaultSemiBold">
                     {formatDateDisplay(log.date, settings)} - {log.name || 'Workout'}
@@ -136,16 +147,16 @@ export default function DashboardScreen() {
       </GlassCard>
 
       <GlassCard>
-        <View style={styles.cardHeader}>
+        <View style={styles.cardHeaderInline}>
           <View>
             <ThemedText type="subtitle">Strength score</ThemedText>
             <ThemedText style={styles.mutedText}>How is your overall strength</ThemedText>
           </View>
-          <Pill variant="active">
-            <ThemedText style={styles.pillText}>Beginner</ThemedText>
+          <Pill variant="active" style={styles.badgeAccent}>
+            <ThemedText style={styles.badgeAccentText}>Beginner</ThemedText>
           </Pill>
         </View>
-        <ThemedText type="defaultSemiBold">BEGINNER - FULL BODY</ThemedText>
+        <ThemedText style={styles.strengthLabel}>BEGINNER - FULL BODY</ThemedText>
         <ThemedText style={styles.mutedText}>
           You are just getting started. Focus on consistency.
         </ThemedText>
@@ -196,7 +207,7 @@ function formatWeight(value: number, settings: { units: string; weightPrecision:
 }
 
 const styles = StyleSheet.create({
-  cardHeader: {
+  cardHeaderInline: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -207,34 +218,92 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: theme.spacing.sm,
   },
-  pillText: {
-    color: theme.colors.text,
+  badgeSoft: {
+    backgroundColor: 'rgba(20, 27, 60, 0.9)',
+  },
+  badgeAccent: {
+    backgroundColor: 'rgba(75, 140, 255, 0.18)',
+    borderColor: 'rgba(124, 255, 196, 0.6)',
+  },
+  badgeAccentText: {
+    color: theme.colors.accentTeal,
     fontSize: 12,
+    fontFamily: 'Outfit-Medium',
   },
   mutedText: {
     color: theme.colors.mutedText,
   },
-  profileRow: {
+  profileMain: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
-  profileLeft: {
+  profileIdentityChip: {
     flex: 1,
     gap: theme.spacing.xs,
+    padding: theme.spacing.md,
+    borderRadius: theme.radii.sm,
+    backgroundColor: 'rgba(12, 18, 38, 0.85)',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    ...theme.shadow.chip,
+    overflow: 'hidden',
   },
-  profileRight: {
-    alignItems: 'flex-end',
+  profileWeightChip: {
     gap: theme.spacing.xs,
+    padding: theme.spacing.md,
+    borderRadius: theme.radii.sm,
+    backgroundColor: 'rgba(12, 18, 38, 0.85)',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    alignItems: 'flex-start',
+    ...theme.shadow.chip,
+    overflow: 'hidden',
   },
-  weightText: {
-    fontSize: 24,
-    fontWeight: '700',
+  profileName: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  profileMeta: {
+    fontSize: 13,
+    color: theme.colors.mutedText,
+  },
+  labelSmall: {
+    fontSize: 12,
+    color: theme.colors.mutedText,
+  },
+  profileWeight: {
+    fontSize: 20,
+    fontWeight: '600',
+  },
+  chipGlow: {
+    position: 'absolute',
+    top: -40,
+    left: -30,
+    width: 120,
+    height: 120,
+    borderRadius: 120,
+    backgroundColor: 'rgba(124, 255, 196, 0.12)',
+  },
+  badgeText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
   },
   activityRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: theme.spacing.sm,
+  },
+  timelineMarker: {
+    width: 16,
+    alignItems: 'center',
+  },
+  timelineLine: {
+    width: 2,
+    flex: 1,
+    marginTop: theme.spacing.xs,
+    backgroundColor: 'rgba(90, 118, 255, 0.25)',
   },
   activityDot: {
     width: 10,
@@ -268,5 +337,12 @@ const styles = StyleSheet.create({
   accentText: {
     color: theme.colors.accentTeal,
     fontSize: 12,
+  },
+  strengthLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 1,
+    color: theme.colors.text,
+    marginTop: theme.spacing.xs,
   },
 });

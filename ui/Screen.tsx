@@ -1,10 +1,11 @@
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GradientBackground } from '@/ui/GradientBackground';
 import { TopHeader } from '@/ui/TopHeader';
 import { theme } from '@/ui/theme';
+import { SideMenu } from '@/ui/SideMenu';
 
 type ScreenProps = {
   children: ReactNode;
@@ -24,6 +25,7 @@ export function Screen({
   onNewPress,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const [menuOpen, setMenuOpen] = useState(false);
   const paddingBottom = insets.bottom + theme.spacing.xl + FLOATING_TAB_HEIGHT;
   const paddingTop = Math.max(insets.top, theme.spacing.lg);
 
@@ -33,6 +35,7 @@ export function Screen({
         currentUserName={currentUserName}
         onUserPress={onUserPress}
         onNewPress={onNewPress}
+        onMenuPress={() => setMenuOpen(true)}
       />
       {children}
     </View>
@@ -40,18 +43,24 @@ export function Screen({
 
   return (
     <GradientBackground showHighlight={false}>
-      {scroll ? (
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          {content}
-        </ScrollView>
-      ) : (
-        <View style={[styles.scrollContent, styles.noScroll]}>{content}</View>
-      )}
+      <View style={styles.root}>
+        {scroll ? (
+          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+            {content}
+          </ScrollView>
+        ) : (
+          <View style={[styles.scrollContent, styles.noScroll]}>{content}</View>
+        )}
+        <SideMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
+      </View>
     </GradientBackground>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   scrollContent: {
     flexGrow: 1,
   },

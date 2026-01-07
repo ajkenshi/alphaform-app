@@ -30,7 +30,7 @@ export function SegmentedControl<T extends string>({
             key={option.value}
             onPress={() => onChange(option.value)}
             style={[styles.pill, isActive ? styles.pillActive : null, isActive ? theme.shadow.glow : null]}>
-            <ThemedText>{option.label}</ThemedText>
+            <ThemedText style={styles.label}>{option.label}</ThemedText>
           </Pressable>
         );
       })}
@@ -55,5 +55,10 @@ const styles = StyleSheet.create({
   pillActive: {
     borderColor: theme.colors.accentBlue,
     backgroundColor: theme.colors.accentBlueSoft,
+  },
+  label: {
+    fontSize: 13,
+    fontFamily: 'Outfit-Medium',
+    color: theme.colors.text,
   },
 });

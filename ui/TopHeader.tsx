@@ -8,10 +8,17 @@ type TopHeaderProps = {
   currentUserName?: string | null;
   onUserPress?: () => void;
   onNewPress?: () => void;
+  onMenuPress?: () => void;
   style?: StyleProp<ViewStyle>;
 };
 
-export function TopHeader({ currentUserName, onUserPress, onNewPress, style }: TopHeaderProps) {
+export function TopHeader({
+  currentUserName,
+  onUserPress,
+  onNewPress,
+  onMenuPress,
+  style,
+}: TopHeaderProps) {
   const newDisabled = !onNewPress;
   return (
     <View style={[styles.container, style]}>
@@ -23,10 +30,21 @@ export function TopHeader({ currentUserName, onUserPress, onNewPress, style }: T
         <Ionicons name="chevron-down" size={16} color={theme.colors.mutedText} />
       </Pressable>
 
-      <Pressable style={[styles.newButton, newDisabled ? styles.newButtonDisabled : null]} onPress={onNewPress} disabled={newDisabled}>
-        <Ionicons name="add" size={16} color={theme.colors.textOnAccent} />
-        <ThemedText style={styles.newText}>NEW</ThemedText>
-      </Pressable>
+      <View style={styles.actions}>
+        <Pressable
+          style={[styles.newButton, newDisabled ? styles.newButtonDisabled : null]}
+          onPress={onNewPress}
+          disabled={newDisabled}
+        >
+          <Ionicons name="add" size={16} color={theme.colors.textOnAccent} />
+          <ThemedText style={styles.newText}>NEW</ThemedText>
+        </Pressable>
+        {onMenuPress ? (
+          <Pressable style={styles.menuButton} onPress={onMenuPress}>
+            <Ionicons name="menu" size={18} color={theme.colors.text} />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -66,5 +84,22 @@ const styles = StyleSheet.create({
   },
   newText: {
     color: theme.colors.textOnAccent,
+    fontFamily: 'Outfit-SemiBold',
+    fontSize: 12,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  menuButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(6, 10, 30, 0.96)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

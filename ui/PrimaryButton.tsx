@@ -53,5 +53,7 @@ const styles = StyleSheet.create({
   },
   text: {
     color: theme.colors.textOnAccent,
+    fontFamily: 'Outfit-SemiBold',
+    fontSize: 13,
   },
 });

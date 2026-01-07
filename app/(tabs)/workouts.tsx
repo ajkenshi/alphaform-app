@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 
@@ -46,64 +46,89 @@ export default function WorkoutsScreen() {
           <PrimaryButton title="Create User" onPress={() => void createUser('AJ')} />
         </GlassCard>
       ) : (
-        <>
-          <GlassCard variant="elevated">
-            <View style={styles.cardHeader}>
-              <View>
-                <ThemedText type="subtitle">Start a workout</ThemedText>
-                <ThemedText style={styles.mutedText}>
-                  Choose a new session, a template, or open history.
-                </ThemedText>
-              </View>
-              <Pill variant="active">
-                <ThemedText style={styles.pillText}>Quick start</ThemedText>
-              </Pill>
+        <GlassCard variant="elevated">
+          <View style={styles.cardHeaderInline}>
+            <View>
+              <ThemedText type="subtitle">Start a workout</ThemedText>
+              <ThemedText style={styles.mutedText}>
+                Choose a new session, a template, or open history.
+              </ThemedText>
             </View>
+            <Pill variant="neutral" style={styles.badgeSoft}>
+              <ThemedText style={styles.badgeText}>Quick start</ThemedText>
+            </Pill>
+          </View>
 
-            <View style={styles.innerCard}>
+          <View style={styles.launcherGrid}>
+            <Pressable
+              style={styles.launcherCard}
+              onPress={() => router.push('/workout/new' as Href)}>
               <ThemedText type="defaultSemiBold">New workout</ThemedText>
               <ThemedText style={styles.mutedText}>Build your session from scratch.</ThemedText>
-              <PrimaryButton
-                title="Start"
-                onPress={() => router.push('/workout/new' as Href)}
-              />
-            </View>
+              <Pill variant="active" style={styles.badgeAccent}>
+                <ThemedText style={styles.badgeAccentText}>Start</ThemedText>
+              </Pill>
+            </Pressable>
 
-            <View style={styles.innerCard}>
+            <View style={styles.launcherCard}>
               <ThemedText type="defaultSemiBold">Template workout</ThemedText>
               <ThemedText style={styles.mutedText}>Load a prebuilt routine.</ThemedText>
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={() => router.push('/workout/templates' as const)}>
-                <ThemedText style={styles.secondaryButtonText}>Select a template</ThemedText>
-              </Pressable>
-              <View style={styles.row}>
+              <View style={styles.templateControls}>
                 <Pressable
-                  style={[styles.secondaryButton, styles.halfButton]}
+                  style={styles.selectButton}
+                  onPress={() => router.push('/workout/templates' as const)}>
+                  <ThemedText style={styles.selectText}>Select a template</ThemedText>
+                </Pressable>
+                <Pressable
+                  style={styles.secondaryButton}
                   onPress={() => router.push('/workout/templates' as const)}>
                   <ThemedText style={styles.secondaryButtonText}>Use template</ThemedText>
                 </Pressable>
                 <Pressable
-                  style={[styles.secondaryButton, styles.halfButton]}
+                  style={styles.secondaryButton}
                   onPress={() => router.push('/workout/templates' as const)}>
                   <ThemedText style={styles.secondaryButtonText}>My Templates</ThemedText>
                 </Pressable>
               </View>
             </View>
 
-            <View style={styles.innerCard}>
+            <View style={styles.launcherCard}>
               <ThemedText type="defaultSemiBold">Schedule training</ThemedText>
               <ThemedText style={styles.mutedText}>
                 Plan your week with a repeating workout.
               </ThemedText>
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={() => Alert.alert('Coming soon', 'Scheduling will be available soon.')}>
-                <ThemedText style={styles.secondaryButtonText}>Add to schedule</ThemedText>
-              </Pressable>
+              <View style={styles.scheduleControls}>
+                <Pressable style={styles.selectButton}>
+                  <ThemedText style={styles.selectText}>Sunday</ThemedText>
+                </Pressable>
+                <Pressable style={styles.selectButton}>
+                  <ThemedText style={styles.selectText}>Custom workout</ThemedText>
+                </Pressable>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="Workout name"
+                  placeholderTextColor={theme.colors.mutedText}
+                />
+                <Pressable
+                  style={styles.secondaryButton}
+                  onPress={() => Alert.alert('Coming soon', 'Scheduling will be available soon.')}>
+                  <ThemedText style={styles.secondaryButtonText}>Add to schedule</ThemedText>
+                </Pressable>
+              </View>
+              <ThemedText style={styles.mutedText}>No scheduled workouts yet.</ThemedText>
             </View>
-          </GlassCard>
-        </>
+
+            <Pressable
+              style={styles.launcherCard}
+              onPress={() => Alert.alert('Coming soon', 'History view is coming soon.')}>
+              <ThemedText type="defaultSemiBold">History</ThemedText>
+              <ThemedText style={styles.mutedText}>Review and edit past workouts.</ThemedText>
+              <Pill variant="neutral" style={styles.badgeSoft}>
+                <ThemedText style={styles.badgeText}>Manage</ThemedText>
+              </Pill>
+            </Pressable>
+          </View>
+        </GlassCard>
       )}
     </Screen>
   );
@@ -113,9 +138,22 @@ const styles = StyleSheet.create({
   mutedText: {
     color: theme.colors.mutedText,
   },
-  pillText: {
+  badgeText: {
     color: theme.colors.text,
     fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  badgeSoft: {
+    backgroundColor: 'rgba(20, 27, 60, 0.9)',
+  },
+  badgeAccent: {
+    backgroundColor: 'rgba(75, 140, 255, 0.18)',
+    borderColor: 'rgba(124, 255, 196, 0.6)',
+  },
+  badgeAccentText: {
+    color: theme.colors.accentTeal,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
   },
   secondaryButton: {
     borderWidth: 1,
@@ -124,29 +162,58 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.sm,
     borderRadius: theme.radii.sm,
     alignItems: 'center',
+    backgroundColor: 'rgba(11, 20, 40, 0.8)',
   },
   secondaryButtonText: {
-    color: theme.colors.accentBlue,
+    color: theme.colors.text,
+    fontSize: 13,
+    fontFamily: 'Outfit-Medium',
   },
-  cardHeader: {
+  cardHeaderInline: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: theme.spacing.md,
   },
-  innerCard: {
+  launcherGrid: {
+    marginTop: theme.spacing.md,
+    gap: theme.spacing.md,
+  },
+  launcherCard: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radii.sm,
+    borderColor: 'rgba(90, 118, 255, 0.25)',
+    borderRadius: theme.radii.md,
     padding: theme.spacing.md,
     gap: theme.spacing.sm,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    backgroundColor: 'rgba(12, 17, 34, 0.9)',
   },
-  row: {
-    flexDirection: 'row',
+  templateControls: {
     gap: theme.spacing.sm,
   },
-  halfButton: {
-    flex: 1,
+  scheduleControls: {
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.xs,
+  },
+  selectButton: {
+    borderWidth: 1,
+    borderColor: 'rgba(88, 118, 200, 0.35)',
+    backgroundColor: 'rgba(24, 32, 60, 0.8)',
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+  },
+  selectText: {
+    color: theme.colors.text,
+    fontSize: 13,
+    fontFamily: 'Outfit-Medium',
+  },
+  textInput: {
+    borderWidth: 1,
+    borderColor: 'rgba(61, 79, 150, 0.9)',
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    color: theme.colors.text,
+    backgroundColor: 'rgba(6, 11, 28, 0.96)',
   },
 });

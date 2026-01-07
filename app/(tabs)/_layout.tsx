@@ -13,12 +13,6 @@ export default function TabLayout() {
       tabBar={(props) => <GlassTabBar {...props} />}
       initialRouteName="dashboard">
       <Tabs.Screen
-        name="dashboard"
-        options={{
-          title: 'Dashboard',
-        }}
-      />
-      <Tabs.Screen
         name="index"
         options={{
           href: null,
@@ -37,6 +31,12 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="dashboard"
+        options={{
+          title: 'Dashboard',
+        }}
+      />
+      <Tabs.Screen
         name="progress"
         options={{
           title: 'Progress',
@@ -51,7 +51,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="settings"
         options={{
-          title: 'Settings',
+          href: null,
         }}
       />
     </Tabs>

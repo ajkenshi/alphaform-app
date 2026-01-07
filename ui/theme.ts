@@ -19,12 +19,12 @@ export const theme = {
     lg: 24,
   },
   spacing: {
-    xs: 4,
-    sm: 8,
-    md: 12,
-    lg: 16,
-    xl: 20,
-    xxl: 24,
+    xs: 6,
+    sm: 10,
+    md: 14,
+    lg: 18,
+    xl: 22,
+    xxl: 26,
   },
   shadow: {
     glow: {
@@ -50,9 +50,9 @@ export const theme = {
     },
   },
   typography: {
-    title: { fontSize: 24, fontWeight: '700', fontFamily: 'Outfit' },
-    subtitle: { fontSize: 18, fontWeight: '600', fontFamily: 'Outfit' },
-    body: { fontSize: 15, fontWeight: '400', fontFamily: 'Outfit' },
-    caption: { fontSize: 13, fontWeight: '400', fontFamily: 'Outfit' },
+    title: { fontSize: 26, fontFamily: 'Outfit-Bold' },
+    subtitle: { fontSize: 18, fontFamily: 'Outfit-SemiBold' },
+    body: { fontSize: 15, fontFamily: 'Outfit-Regular' },
+    caption: { fontSize: 13, fontFamily: 'Outfit-Regular' },
   },
 };

@@ -33,7 +33,7 @@ const styles = StyleSheet.create({
   base: {
     borderRadius: 999,
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs + 2,
+    paddingVertical: theme.spacing.xs + 3,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -42,15 +42,15 @@ const styles = StyleSheet.create({
 
 const variantStyles: Record<PillVariant, ViewStyle> = {
   neutral: {
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
+    borderColor: 'rgba(120, 133, 200, 0.6)',
+    backgroundColor: 'rgba(20, 27, 60, 0.9)',
   },
   active: {
     borderColor: theme.colors.accentBlue,
     backgroundColor: theme.colors.accentBlueSoft,
   },
   outline: {
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(120, 133, 200, 0.6)',
     backgroundColor: 'transparent',
   },
   danger: {
