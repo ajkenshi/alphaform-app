@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import { ThemedText } from '@/components/themed-text';
 import { STORAGE_KEY } from '@/storage/storage';
@@ -8,6 +10,14 @@ import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
+import { PickerSheet } from '@/ui/PickerSheet';
+import { ConfirmModal } from '@/ui/ConfirmModal';
+import { InfoModal } from '@/ui/InfoModal';
+
+type InfoState = {
+  title: string;
+  message: string;
+} | null;
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -17,6 +27,12 @@ export default function SettingsScreen() {
   const updateSettings = useAppStore((state) => state.updateSettings);
   const version = useAppStore((state) => state.data.version);
   const user = useCurrentUser();
+  const [unitsPickerOpen, setUnitsPickerOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [precisionPickerOpen, setPrecisionPickerOpen] = useState(false);
+  const [measurementPickerOpen, setMeasurementPickerOpen] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [infoModal, setInfoModal] = useState<InfoState>(null);
 
   if (!hydrated || loading) {
     return (
@@ -54,75 +70,74 @@ export default function SettingsScreen() {
             <View style={styles.settingsOption}>
               <ThemedText style={styles.optionLabel}>Units</ThemedText>
               <ThemedText style={styles.mutedText}>Weight values across the app.</ThemedText>
-              <View style={styles.row}>
-                {(['imperial', 'metric'] as const).map((unit) => (
-                  <Pill
-                    key={unit}
-                    variant={settings.units === unit ? 'active' : 'neutral'}
-                    onPress={() => updateSettings({ units: unit })}>
-                    <ThemedText style={styles.pillText}>{unit}</ThemedText>
-                  </Pill>
-                ))}
-              </View>
+              <Pressable style={styles.selectRow} onPress={() => setUnitsPickerOpen(true)}>
+                <ThemedText style={styles.selectText}>
+                  {settings.units === 'metric' ? 'Metric (kg)' : 'Imperial (lbs)'}
+                </ThemedText>
+                <Ionicons name="chevron-down" size={16} color={theme.colors.textSecondary} />
+              </Pressable>
             </View>
 
             <View style={styles.settingsOption}>
               <ThemedText style={styles.optionLabel}>Date format</ThemedText>
               <ThemedText style={styles.mutedText}>How dates appear in logs.</ThemedText>
-              <View style={styles.row}>
-                {(['pretty', 'us', 'eu'] as const).map((fmt) => (
-                  <Pill
-                    key={fmt}
-                    variant={settings.dateFormat === fmt ? 'active' : 'neutral'}
-                    onPress={() => updateSettings({ dateFormat: fmt })}>
-                    <ThemedText style={styles.pillText}>{fmt}</ThemedText>
-                  </Pill>
-                ))}
-              </View>
+              <Pressable style={styles.selectRow} onPress={() => setDatePickerOpen(true)}>
+                <ThemedText style={styles.selectText}>
+                  {settings.dateFormat === 'us'
+                    ? 'MM/DD/YYYY'
+                    : settings.dateFormat === 'eu'
+                      ? 'DD/MM/YYYY'
+                      : 'Jan 1, 2025'}
+                </ThemedText>
+                <Ionicons name="chevron-down" size={16} color={theme.colors.textSecondary} />
+              </Pressable>
             </View>
 
             <View style={styles.settingsOption}>
               <ThemedText style={styles.optionLabel}>Weight precision</ThemedText>
               <ThemedText style={styles.mutedText}>Decimals for weight values.</ThemedText>
-              <View style={styles.row}>
-                {[0, 1, 2].map((precision) => (
-                  <Pill
-                    key={precision}
-                    variant={settings.weightPrecision === precision ? 'active' : 'neutral'}
-                    onPress={() => updateSettings({ weightPrecision: precision })}>
-                    <ThemedText style={styles.pillText}>{precision}</ThemedText>
-                  </Pill>
-                ))}
-              </View>
+              <Pressable style={styles.selectRow} onPress={() => setPrecisionPickerOpen(true)}>
+                <ThemedText style={styles.selectText}>
+                  {settings.weightPrecision} {settings.weightPrecision === 1 ? 'decimal' : 'decimals'}
+                </ThemedText>
+                <Ionicons name="chevron-down" size={16} color={theme.colors.textSecondary} />
+              </Pressable>
             </View>
 
             <View style={styles.settingsOption}>
               <ThemedText style={styles.optionLabel}>Measurement units</ThemedText>
               <ThemedText style={styles.mutedText}>Body measurements display.</ThemedText>
-              <View style={styles.row}>
-                {(['in', 'cm'] as const).map((unit) => (
-                  <Pill
-                    key={unit}
-                    variant={settings.measurementUnit === unit ? 'active' : 'neutral'}
-                    onPress={() => updateSettings({ measurementUnit: unit })}>
-                    <ThemedText style={styles.pillText}>{unit}</ThemedText>
-                  </Pill>
-                ))}
-              </View>
+              <Pressable style={styles.selectRow} onPress={() => setMeasurementPickerOpen(true)}>
+                <ThemedText style={styles.selectText}>
+                  {settings.measurementUnit === 'cm' ? 'Centimeters (cm)' : 'Inches (in)'}
+                </ThemedText>
+                <Ionicons name="chevron-down" size={16} color={theme.colors.textSecondary} />
+              </Pressable>
             </View>
           </View>
 
           <View style={styles.settingsActions}>
-            <Pressable style={styles.secondaryButton}>
+            <Pressable style={styles.secondaryButton} onPress={() => setShowResetConfirm(true)}>
               <ThemedText style={styles.secondaryButtonText}>Reset to defaults</ThemedText>
             </Pressable>
-            <Pressable style={styles.primaryButton}>
+            <Pressable
+              style={styles.primaryButton}
+              onPress={() => setInfoModal({ title: 'Saved', message: 'Settings updated.' })}
+            >
               <ThemedText style={styles.primaryButtonText}>Save changes</ThemedText>
             </Pressable>
           </View>
 
           <View style={styles.settingsActions}>
-            <Pressable style={styles.secondaryButton}>
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() =>
+                setInfoModal({
+                  title: 'Repair local data',
+                  message: 'Repair tools are coming soon.',
+                })
+              }
+            >
               <ThemedText style={styles.secondaryButtonText}>Repair local data</ThemedText>
             </Pressable>
           </View>
@@ -150,6 +165,89 @@ export default function SettingsScreen() {
           </GlassCard>
         </View>
       </View>
+
+      <PickerSheet
+        visible={unitsPickerOpen}
+        title="Units"
+        items={[
+          { label: 'Imperial (lbs)', value: 'imperial' },
+          { label: 'Metric (kg)', value: 'metric' },
+        ]}
+        selectedValue={settings.units}
+        onSelect={(value) => {
+          updateSettings({ units: value as 'imperial' | 'metric' });
+          setUnitsPickerOpen(false);
+        }}
+        onClose={() => setUnitsPickerOpen(false)}
+      />
+      <PickerSheet
+        visible={datePickerOpen}
+        title="Date format"
+        items={[
+          { label: 'Jan 1, 2025', value: 'pretty' },
+          { label: 'MM/DD/YYYY', value: 'us' },
+          { label: 'DD/MM/YYYY', value: 'eu' },
+        ]}
+        selectedValue={settings.dateFormat}
+        onSelect={(value) => {
+          updateSettings({ dateFormat: value as 'pretty' | 'us' | 'eu' });
+          setDatePickerOpen(false);
+        }}
+        onClose={() => setDatePickerOpen(false)}
+      />
+      <PickerSheet
+        visible={precisionPickerOpen}
+        title="Weight precision"
+        items={[
+          { label: '0 decimals', value: '0' },
+          { label: '1 decimal', value: '1' },
+          { label: '2 decimals', value: '2' },
+        ]}
+        selectedValue={String(settings.weightPrecision)}
+        onSelect={(value) => {
+          updateSettings({ weightPrecision: Number(value) });
+          setPrecisionPickerOpen(false);
+        }}
+        onClose={() => setPrecisionPickerOpen(false)}
+      />
+      <PickerSheet
+        visible={measurementPickerOpen}
+        title="Measurement units"
+        items={[
+          { label: 'Inches (in)', value: 'in' },
+          { label: 'Centimeters (cm)', value: 'cm' },
+        ]}
+        selectedValue={settings.measurementUnit}
+        onSelect={(value) => {
+          updateSettings({ measurementUnit: value as 'in' | 'cm' });
+          setMeasurementPickerOpen(false);
+        }}
+        onClose={() => setMeasurementPickerOpen(false)}
+      />
+
+      <ConfirmModal
+        visible={showResetConfirm}
+        title="Reset settings?"
+        message="This will restore the default unit and formatting preferences."
+        confirmText="Reset"
+        onCancel={() => setShowResetConfirm(false)}
+        onConfirm={async () => {
+          await updateSettings({
+            units: 'imperial',
+            dateFormat: 'pretty',
+            weightPrecision: 1,
+            measurementUnit: 'in',
+          });
+          setShowResetConfirm(false);
+          setInfoModal({ title: 'Reset complete', message: 'Settings restored to defaults.' });
+        }}
+      />
+      <InfoModal
+        visible={Boolean(infoModal)}
+        title={infoModal?.title ?? ''}
+        message={infoModal?.message ?? ''}
+        onClose={() => setInfoModal(null)}
+      />
     </Screen>
   );
 }
@@ -157,11 +255,6 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   mutedText: {
     color: theme.colors.mutedText,
-  },
-  pillText: {
-    color: theme.colors.text,
-    fontSize: 13,
-    fontFamily: 'Outfit-Medium',
   },
   settingsShell: {
     gap: theme.spacing.lg,
@@ -199,10 +292,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: theme.colors.mutedText,
   },
-  row: {
+  selectRow: {
+    marginTop: theme.spacing.xs,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    backgroundColor: 'rgba(10, 16, 36, 0.8)',
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: theme.spacing.sm,
+  },
+  selectText: {
+    color: theme.colors.text,
+    fontSize: 13,
+    fontFamily: 'Outfit-Medium',
   },
   settingsActions: {
     flexDirection: 'row',

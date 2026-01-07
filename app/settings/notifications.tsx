@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
 import type { NotificationTriggerInput } from 'expo-notifications';
 
@@ -9,6 +9,7 @@ import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { InfoModal } from '@/ui/InfoModal';
 
 type PermissionState = 'granted' | 'denied' | 'undetermined';
 
@@ -22,6 +23,7 @@ export default function NotificationsScreen() {
   const [permission, setPermission] = useState<PermissionState>('undetermined');
   const [time, setTime] = useState(reminders?.time || DEFAULT_TIME);
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState<{ title: string; message: string } | null>(null);
 
   const isEnabled = reminders?.enabled === true;
   const isValidTime = useMemo(() => validateTime(time), [time]);
@@ -63,26 +65,27 @@ export default function NotificationsScreen() {
 
   async function scheduleReminder(nextTime: string) {
     if (isExpoGo) {
-      Alert.alert(
-        'Development build required',
-        'Notifications require a development build on Android. Expo Go no longer supports push notifications.',
-      );
+      setInfo({
+        title: 'Development build required',
+        message:
+          'Notifications require a development build on Android. Expo Go no longer supports push notifications.',
+      });
       return;
     }
 
     if (!isValidTimeString(nextTime)) {
-      Alert.alert('Invalid time', 'Use HH:MM format.');
+      setInfo({ title: 'Invalid time', message: 'Use HH:MM format.' });
       return;
     }
 
     if (permission !== 'granted') {
-      Alert.alert('Permission required', 'Enable notifications to schedule reminders.');
+      setInfo({ title: 'Permission required', message: 'Enable notifications to schedule reminders.' });
       return;
     }
 
     const [hour, minute] = nextTime.split(':').map((part) => Number(part));
     if (Number.isNaN(hour) || Number.isNaN(minute)) {
-      Alert.alert('Invalid time', 'Use HH:MM format.');
+      setInfo({ title: 'Invalid time', message: 'Use HH:MM format.' });
       return;
     }
 
@@ -107,7 +110,7 @@ export default function NotificationsScreen() {
         },
       });
     } catch (error) {
-      Alert.alert('Scheduling failed', 'Unable to schedule reminder.');
+      setInfo({ title: 'Scheduling failed', message: 'Unable to schedule reminder.' });
     } finally {
       setBusy(false);
     }
@@ -115,10 +118,11 @@ export default function NotificationsScreen() {
 
   async function disableReminder() {
     if (isExpoGo) {
-      Alert.alert(
-        'Development build required',
-        'Notifications require a development build on Android. Expo Go no longer supports push notifications.',
-      );
+      setInfo({
+        title: 'Development build required',
+        message:
+          'Notifications require a development build on Android. Expo Go no longer supports push notifications.',
+      });
       return;
     }
 
@@ -133,7 +137,7 @@ export default function NotificationsScreen() {
         },
       });
     } catch (error) {
-      Alert.alert('Update failed', 'Unable to update reminder settings.');
+      setInfo({ title: 'Update failed', message: 'Unable to update reminder settings.' });
     } finally {
       setBusy(false);
     }
@@ -191,6 +195,12 @@ export default function NotificationsScreen() {
           </Pressable>
         </View>
       </GlassCard>
+      <InfoModal
+        visible={Boolean(info)}
+        title={info?.title ?? ''}
+        message={info?.message ?? ''}
+        onClose={() => setInfo(null)}
+      />
     </Screen>
   );
 }

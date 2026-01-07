@@ -15,6 +15,7 @@ import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import { PickerSheet } from '@/ui/PickerSheet';
+import { getAllWorkoutTemplates } from '@/core/workoutTemplates';
 
 export default function NewWorkoutScreen() {
   const router = useRouter();
@@ -40,7 +41,7 @@ export default function NewWorkoutScreen() {
   useEffect(() => {
     if (!user || !params?.templateId) return;
     const templateId = String(params.templateId);
-    const template = (user.workoutTemplates || []).find((item) => item.id === templateId);
+    const template = getAllWorkoutTemplates(user).find((item) => item.id === templateId);
     if (!template) return;
     setCards(cardsFromWorksets(template.worksets || []));
     setName(template.name || '');
@@ -61,7 +62,13 @@ export default function NewWorkoutScreen() {
           return card;
         }
         if (card.type === 'cardio') {
-          const minutes = toNumber(card.durationMinutes);
+          let minutes = toNumber(card.durationMinutes);
+          let distance = toNumber(card.distance);
+          if (card.sets.length > 0) {
+            const last = card.sets[card.sets.length - 1];
+            minutes = typeof last.durationMinutes === 'number' ? last.durationMinutes : minutes;
+            distance = typeof last.distance === 'number' ? last.distance : distance;
+          }
           if (!minutes || minutes <= 0) {
             setMessage('Enter a duration.');
             return card;
@@ -72,15 +79,20 @@ export default function NewWorkoutScreen() {
               ...card.sets,
               {
                 durationMinutes: minutes,
-                distance: toNumber(card.distance) ?? undefined,
+                distance: distance ?? undefined,
               },
             ],
-            durationMinutes: '',
-            distance: '',
+            durationMinutes: String(minutes),
+            distance: distance ? String(distance) : '',
           };
         }
-        const repsValue = toNumber(card.reps);
-        const weightValue = toNumber(card.weight);
+        let repsValue = toNumber(card.reps);
+        let weightValue = toNumber(card.weight);
+        if (card.sets.length > 0) {
+          const last = card.sets[card.sets.length - 1];
+          repsValue = typeof last.reps === 'number' ? last.reps : repsValue;
+          weightValue = typeof last.weight === 'number' ? last.weight : weightValue;
+        }
         if (!repsValue || !weightValue) {
           setMessage('Enter reps and weight.');
           return card;
@@ -88,8 +100,8 @@ export default function NewWorkoutScreen() {
         return {
           ...card,
           sets: [...card.sets, { reps: repsValue, weight: weightValue }],
-          reps: '',
-          weight: '',
+          reps: String(repsValue),
+          weight: String(weightValue),
         };
       }),
     );
@@ -105,6 +117,28 @@ export default function NewWorkoutScreen() {
 
   const updateCard = (cardId: string, patch: Partial<WorkoutCard>) => {
     setCards((prev) => prev.map((card) => (card.id === cardId ? { ...card, ...patch } : card)));
+  };
+
+  const updateSet = (cardId: string, index: number, patch: Partial<WorkoutCardSet>) => {
+    setCards((prev) =>
+      prev.map((card) => {
+        if (card.id !== cardId) return card;
+        const nextSets = card.sets.map((set, setIndex) =>
+          setIndex === index ? { ...set, ...patch } : set,
+        );
+        return { ...card, sets: nextSets };
+      }),
+    );
+  };
+
+  const removeSet = (cardId: string, index: number) => {
+    setCards((prev) =>
+      prev.map((card) => {
+        if (card.id !== cardId) return card;
+        const nextSets = card.sets.filter((_, setIndex) => setIndex !== index);
+        return { ...card, sets: nextSets };
+      }),
+    );
   };
 
   const handleSave = async () => {
@@ -174,7 +208,7 @@ export default function NewWorkoutScreen() {
     >
       <View style={styles.topRow}>
         <Pressable style={styles.backButton} onPress={() => router.back()}>
-          <ThemedText style={styles.backButtonText}>? Back</ThemedText>
+          <ThemedText style={styles.backButtonText}>Back</ThemedText>
         </Pressable>
       </View>
 
@@ -263,69 +297,148 @@ export default function NewWorkoutScreen() {
               </View>
 
               {card.type === 'cardio' ? (
-                <View style={styles.stepperRow}>
-                  <View style={styles.stepperField}>
-                    <Pressable
-                      style={styles.stepperButton}
-                      onPress={() =>
-                        updateCard(card.id, {
-                          durationMinutes: adjustNumber(card.durationMinutes, -1, 0),
-                        })
-                      }
-                    >
-                      <ThemedText style={styles.stepperButtonText}>-</ThemedText>
-                    </Pressable>
-                    <TextInput
-                      style={styles.stepperInput}
-                      value={card.durationMinutes}
-                      onChangeText={(value) => updateCard(card.id, { durationMinutes: value })}
-                      placeholder="Minutes"
-                      placeholderTextColor={theme.colors.mutedText}
-                      keyboardType="numeric"
-                    />
-                    <Pressable
-                      style={styles.stepperButton}
-                      onPress={() =>
-                        updateCard(card.id, {
-                          durationMinutes: adjustNumber(card.durationMinutes, 1, 0),
-                        })
-                      }
-                    >
-                      <ThemedText style={styles.stepperButtonText}>+</ThemedText>
-                    </Pressable>
+                card.sets.length === 0 ? (
+                  <View style={styles.stepperRow}>
+                    <View style={styles.stepperField}>
+                      <Pressable
+                        style={styles.stepperButton}
+                        onPress={() =>
+                          updateCard(card.id, {
+                            durationMinutes: adjustNumber(card.durationMinutes, -1, 0),
+                          })
+                        }
+                      >
+                        <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                      </Pressable>
+                      <TextInput
+                        style={styles.stepperInput}
+                        value={card.durationMinutes}
+                        onChangeText={(value) => updateCard(card.id, { durationMinutes: value })}
+                        placeholder="Minutes"
+                        placeholderTextColor={theme.colors.mutedText}
+                        keyboardType="numeric"
+                      />
+                      <Pressable
+                        style={styles.stepperButton}
+                        onPress={() =>
+                          updateCard(card.id, {
+                            durationMinutes: adjustNumber(card.durationMinutes, 1, 0),
+                          })
+                        }
+                      >
+                        <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                      </Pressable>
+                    </View>
+                    <View style={styles.stepperField}>
+                      <Pressable
+                        style={styles.stepperButton}
+                        onPress={() =>
+                          updateCard(card.id, {
+                            distance: adjustNumber(card.distance, -0.1, 0, 1),
+                          })
+                        }
+                      >
+                        <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                      </Pressable>
+                      <TextInput
+                        style={styles.stepperInput}
+                        value={card.distance}
+                        onChangeText={(value) => updateCard(card.id, { distance: value })}
+                        placeholder={`Distance (${distanceUnit})`}
+                        placeholderTextColor={theme.colors.mutedText}
+                        keyboardType="numeric"
+                      />
+                      <Pressable
+                        style={styles.stepperButton}
+                        onPress={() =>
+                          updateCard(card.id, {
+                            distance: adjustNumber(card.distance, 0.1, 0, 1),
+                          })
+                        }
+                      >
+                        <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                      </Pressable>
+                    </View>
                   </View>
-                  <View style={styles.stepperField}>
-                    <Pressable
-                      style={styles.stepperButton}
-                      onPress={() =>
-                        updateCard(card.id, {
-                          distance: adjustNumber(card.distance, -0.1, 0, 1),
-                        })
-                      }
-                    >
-                      <ThemedText style={styles.stepperButtonText}>-</ThemedText>
-                    </Pressable>
-                    <TextInput
-                      style={styles.stepperInput}
-                      value={card.distance}
-                      onChangeText={(value) => updateCard(card.id, { distance: value })}
-                      placeholder={`Distance (${distanceUnit})`}
-                      placeholderTextColor={theme.colors.mutedText}
-                      keyboardType="numeric"
-                    />
-                    <Pressable
-                      style={styles.stepperButton}
-                      onPress={() =>
-                        updateCard(card.id, {
-                          distance: adjustNumber(card.distance, 0.1, 0, 1),
-                        })
-                      }
-                    >
-                      <ThemedText style={styles.stepperButtonText}>+</ThemedText>
-                    </Pressable>
+                ) : (
+                  <View style={styles.setsList}>
+                    {card.sets.map((set, index) => (
+                      <View key={`${card.id}-${index}`} style={styles.setRow}>
+                        <View style={styles.stepperField}>
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              updateSet(card.id, index, {
+                                durationMinutes: adjustNumeric(set.durationMinutes, -1, 0),
+                              })
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                          </Pressable>
+                          <TextInput
+                            style={styles.stepperInput}
+                            value={formatSetValue(set.durationMinutes)}
+                            onChangeText={(value) =>
+                              updateSet(card.id, index, { durationMinutes: toNumber(value) ?? 0 })
+                            }
+                            placeholder="Minutes"
+                            placeholderTextColor={theme.colors.mutedText}
+                            keyboardType="numeric"
+                          />
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              updateSet(card.id, index, {
+                                durationMinutes: adjustNumeric(set.durationMinutes, 1, 0),
+                              })
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                          </Pressable>
+                        </View>
+                        <View style={styles.stepperField}>
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              updateSet(card.id, index, {
+                                distance: adjustNumeric(set.distance, -0.1, 0, 1),
+                              })
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                          </Pressable>
+                          <TextInput
+                            style={styles.stepperInput}
+                            value={formatSetValue(set.distance)}
+                            onChangeText={(value) =>
+                              updateSet(card.id, index, { distance: toNumber(value) ?? undefined })
+                            }
+                            placeholder={`Distance (${distanceUnit})`}
+                            placeholderTextColor={theme.colors.mutedText}
+                            keyboardType="numeric"
+                          />
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              updateSet(card.id, index, {
+                                distance: adjustNumeric(set.distance, 0.1, 0, 1),
+                              })
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                          </Pressable>
+                        </View>
+                        <Pressable
+                          style={styles.setRemoveButton}
+                          onPress={() => removeSet(card.id, index)}
+                        >
+                          <ThemedText style={styles.setRemoveText}>X</ThemedText>
+                        </Pressable>
+                      </View>
+                    ))}
                   </View>
-                </View>
-              ) : (
+                )
+              ) : card.sets.length === 0 ? (
                 <View style={styles.stepperRow}>
                   <View style={styles.stepperField}>
                     <Pressable
@@ -380,6 +493,83 @@ export default function NewWorkoutScreen() {
                     </Pressable>
                   </View>
                 </View>
+              ) : (
+                <View style={styles.setsList}>
+                  {card.sets.map((set, index) => (
+                    <View key={`${card.id}-${index}`} style={styles.setRow}>
+                      <View style={styles.stepperField}>
+                        <Pressable
+                          style={styles.stepperButton}
+                          onPress={() =>
+                            updateSet(card.id, index, {
+                              reps: adjustNumeric(set.reps, -1, 0),
+                            })
+                          }
+                        >
+                          <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                        </Pressable>
+                        <TextInput
+                          style={styles.stepperInput}
+                          value={formatSetValue(set.reps)}
+                          onChangeText={(value) =>
+                            updateSet(card.id, index, { reps: toNumber(value) ?? 0 })
+                          }
+                          placeholder="Reps"
+                          placeholderTextColor={theme.colors.mutedText}
+                          keyboardType="numeric"
+                        />
+                        <Pressable
+                          style={styles.stepperButton}
+                          onPress={() =>
+                            updateSet(card.id, index, {
+                              reps: adjustNumeric(set.reps, 1, 0),
+                            })
+                          }
+                        >
+                          <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                        </Pressable>
+                      </View>
+                      <View style={styles.stepperField}>
+                        <Pressable
+                          style={styles.stepperButton}
+                          onPress={() =>
+                            updateSet(card.id, index, {
+                              weight: adjustNumeric(set.weight, -5, 0),
+                            })
+                          }
+                        >
+                          <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                        </Pressable>
+                        <TextInput
+                          style={styles.stepperInput}
+                          value={formatSetValue(set.weight)}
+                          onChangeText={(value) =>
+                            updateSet(card.id, index, { weight: toNumber(value) ?? 0 })
+                          }
+                          placeholder={`Weight (${weightUnit})`}
+                          placeholderTextColor={theme.colors.mutedText}
+                          keyboardType="numeric"
+                        />
+                        <Pressable
+                          style={styles.stepperButton}
+                          onPress={() =>
+                            updateSet(card.id, index, {
+                              weight: adjustNumeric(set.weight, 5, 0),
+                            })
+                          }
+                        >
+                          <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                        </Pressable>
+                      </View>
+                      <Pressable
+                        style={styles.setRemoveButton}
+                        onPress={() => removeSet(card.id, index)}
+                      >
+                        <ThemedText style={styles.setRemoveText}>X</ThemedText>
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
               )}
 
               <Pressable style={styles.addWorksetButton} onPress={() => handleAddWorkset(card.id)}>
@@ -395,7 +585,7 @@ export default function NewWorkoutScreen() {
         {message ? <ThemedText style={styles.messageText}>{message}</ThemedText> : null}
       </GlassCard>
 
-      <PrimaryButton title="Save day and update XP" onPress={handleSave} />
+      <PrimaryButton title="Save day and update AlphaForm" onPress={handleSave} />
 
       <GlassCard>
         <ThemedText type="subtitle">Save as template</ThemedText>
@@ -537,6 +727,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: theme.spacing.sm,
   },
+  setsList: {
+    gap: theme.spacing.sm,
+  },
+  setRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
   stepperField: {
     flex: 1,
     flexDirection: 'row',
@@ -568,6 +766,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.xs,
     color: theme.colors.text,
     textAlign: 'center',
+  },
+  setRemoveButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.danger,
+  },
+  setRemoveText: {
+    color: theme.colors.textOnAccent,
+    fontFamily: 'Outfit-Medium',
+    fontSize: 12,
   },
   addWorksetButton: {
     borderWidth: 1,
@@ -672,6 +883,17 @@ function adjustNumber(value: string, delta: number, min = 0, precision = 0): str
   return precision > 0 ? next.toFixed(precision) : String(Math.round(next));
 }
 
+function adjustNumeric(value: number | undefined, delta: number, min = 0, precision = 0): number {
+  const current = typeof value === 'number' && !Number.isNaN(value) ? value : 0;
+  const next = Math.max(min, current + delta);
+  return precision > 0 ? Number(next.toFixed(precision)) : Math.round(next);
+}
+
+function formatSetValue(value?: number): string {
+  if (typeof value !== 'number' || Number.isNaN(value)) return '';
+  return String(value);
+}
+
 function cardsFromWorksets(worksets: Workset[]): WorkoutCard[] {
   if (!worksets.length) return [createEmptyCard()];
   const map = new Map<string, WorkoutCard>();
@@ -693,15 +915,19 @@ function cardsFromWorksets(worksets: Workset[]): WorkoutCard[] {
     const card = map.get(key);
     if (!card) return;
     if (workset.type === 'cardio') {
-      card.sets.push({
-        durationMinutes: workset.durationMinutes ?? 0,
-        distance: workset.distance ?? undefined,
-      });
+      if (workset.durationMinutes > 0) {
+        card.sets.push({
+          durationMinutes: workset.durationMinutes ?? 0,
+          distance: workset.distance ?? undefined,
+        });
+      }
     } else {
-      card.sets.push({
-        reps: workset.reps ?? 0,
-        weight: workset.weight ?? 0,
-      });
+      if (workset.reps > 0 && workset.weight > 0) {
+        card.sets.push({
+          reps: workset.reps ?? 0,
+          weight: workset.weight ?? 0,
+        });
+      }
     }
   });
   return Array.from(map.values());

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 
@@ -11,6 +11,8 @@ import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import { PickerSheet } from '@/ui/PickerSheet';
+import { InfoModal } from '@/ui/InfoModal';
+import { getAllWorkoutTemplates } from '@/core/workoutTemplates';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -24,13 +26,12 @@ export default function WorkoutsScreen() {
   const [selectedScheduleDay, setSelectedScheduleDay] = useState(0);
   const [selectedScheduleTemplateId, setSelectedScheduleTemplateId] = useState<string>('custom');
   const [pickerState, setPickerState] = useState<PickerState | null>(null);
+  const [info, setInfo] = useState<{ title: string; message: string } | null>(null);
 
   const templates = useMemo(() => {
-    if (!currentUser?.workoutTemplates) return [];
-    return [...currentUser.workoutTemplates].sort((a, b) =>
-      (a.createdAt || '').localeCompare(b.createdAt || ''),
-    );
-  }, [currentUser?.workoutTemplates]);
+    const list = getAllWorkoutTemplates(currentUser);
+    return [...list].sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+  }, [currentUser]);
 
   const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) ?? null;
   const scheduleTemplate =
@@ -97,7 +98,10 @@ export default function WorkoutsScreen() {
                   style={styles.selectButton}
                   onPress={() => {
                     if (!templates.length) {
-                      Alert.alert('No templates yet', 'Save a workout as a template first.');
+                      setInfo({
+                        title: 'No templates yet',
+                        message: 'Save a workout as a template first.',
+                      });
                       return;
                     }
                     setPickerState({
@@ -119,7 +123,10 @@ export default function WorkoutsScreen() {
                   style={styles.secondaryButton}
                   onPress={() => {
                     if (!selectedTemplateId) {
-                      Alert.alert('Select a template', 'Pick a template first.');
+                      setInfo({
+                        title: 'Select a template',
+                        message: 'Pick a template first.',
+                      });
                       return;
                     }
                     router.push({ pathname: '/workout/new', params: { templateId: selectedTemplateId } });
@@ -183,7 +190,12 @@ export default function WorkoutsScreen() {
                 />
                 <Pressable
                   style={styles.secondaryButton}
-                  onPress={() => Alert.alert('Coming soon', 'Scheduling will be available soon.')}>
+                  onPress={() =>
+                    setInfo({
+                      title: 'Coming soon',
+                      message: 'Scheduling will be available soon in AlphaForm.',
+                    })
+                  }>
                   <ThemedText style={styles.secondaryButtonText}>Add to schedule</ThemedText>
                 </Pressable>
               </View>
@@ -192,7 +204,7 @@ export default function WorkoutsScreen() {
 
             <Pressable
               style={styles.launcherCard}
-              onPress={() => Alert.alert('Coming soon', 'History view is coming soon.')}>
+              onPress={() => router.push('/workout/history' as const)}>
               <ThemedText type="defaultSemiBold">History</ThemedText>
               <ThemedText style={styles.mutedText}>Review and edit past workouts.</ThemedText>
               <Pill variant="neutral" style={styles.badgeSoft}>
@@ -223,6 +235,12 @@ export default function WorkoutsScreen() {
           }
           setPickerState(null);
         }}
+      />
+      <InfoModal
+        visible={Boolean(info)}
+        title={info?.title ?? ''}
+        message={info?.message ?? ''}
+        onClose={() => setInfo(null)}
       />
     </Screen>
   );

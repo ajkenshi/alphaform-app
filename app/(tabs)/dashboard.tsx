@@ -1,24 +1,22 @@
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
-import { IconButton } from '@/ui/IconButton';
 import { ThemedText } from '@/components/themed-text';
 import { theme } from '@/ui/theme';
-import { useAppStore, useCurrentUser, useCurrentUserId } from '@/state/useAppStore';
+import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { formatDateDisplay, sortByDateDesc } from '@/core/date';
+import { computeStrengthMetrics } from '@/core/strength';
 
 export default function DashboardScreen() {
   const router = useRouter();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const settings = useAppStore((state) => state.data.settings);
-  const deleteUser = useAppStore((state) => state.deleteUser);
   const user = useCurrentUser();
-  const userId = useCurrentUserId();
+  const strengthMetrics = computeStrengthMetrics(user);
 
   if (!hydrated || loading) {
     return (
@@ -38,21 +36,6 @@ export default function DashboardScreen() {
   const goalWeight =
     typeof user?.goalWeight === 'number' ? formatWeight(user.goalWeight, settings) : `- ${weightUnit}`;
 
-  const handleDelete = () => {
-    if (!userId) return;
-    Alert.alert('Delete character?', 'This will remove this character and all logs.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteUser(userId);
-          router.replace('/onboarding');
-        },
-      },
-    ]);
-  };
-
   return (
     <Screen
       currentUserName={user?.name}
@@ -66,17 +49,6 @@ export default function DashboardScreen() {
           <View>
             <ThemedText type="subtitle">Profile</ThemedText>
             <ThemedText style={styles.mutedText}>Quick summary of your character</ThemedText>
-          </View>
-          <View style={styles.headerActions}>
-            <Pill variant="neutral" style={styles.badgeSoft}>
-              <ThemedText style={styles.badgeText}>Active character</ThemedText>
-            </Pill>
-            <IconButton
-              variant="danger"
-              icon={<Ionicons name="trash-outline" size={16} color={theme.colors.danger} />}
-              style={styles.deleteButton}
-              onPress={handleDelete}
-            />
           </View>
         </View>
 
@@ -149,18 +121,25 @@ export default function DashboardScreen() {
         <View style={styles.cardHeaderInline}>
           <View>
             <ThemedText type="subtitle">Strength score</ThemedText>
-            <ThemedText style={styles.mutedText}>How is your overall strength</ThemedText>
+          <ThemedText style={styles.mutedText}>How is your overall strength</ThemedText>
           </View>
           <Pill variant="active" style={styles.badgeAccent}>
-            <ThemedText style={styles.badgeAccentText}>Beginner</ThemedText>
+            <ThemedText style={styles.badgeAccentText}>{strengthMetrics.overall.tier}</ThemedText>
           </Pill>
         </View>
-        <ThemedText style={styles.strengthLabel}>BEGINNER - FULL BODY</ThemedText>
+        <ThemedText style={styles.strengthLabel}>
+          {strengthMetrics.overall.tier.toUpperCase()} - FULL BODY
+        </ThemedText>
         <ThemedText style={styles.mutedText}>
           You are just getting started. Focus on consistency.
         </ThemedText>
         <View style={styles.projectionTrack}>
-          <View style={styles.projectionHighlight} />
+          <View
+            style={[
+              styles.projectionHighlight,
+              { width: `${strengthMetrics.overall.score}%` },
+            ]}
+          />
         </View>
         <ThemedText style={styles.accentText}>
           If you keep your current pace you could reach: ADVANCED
@@ -220,19 +199,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: theme.spacing.md,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    marginLeft: 'auto',
-    marginTop: theme.spacing.xs,
-    flexShrink: 0,
-  },
-  deleteButton: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
   },
   badgeSoft: {
     backgroundColor: 'rgba(20, 27, 60, 0.8)',

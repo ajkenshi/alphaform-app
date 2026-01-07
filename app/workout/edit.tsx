@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
+import { EXERCISE_LIBRARY, getExerciseName } from '@/core/exerciseLibrary';
 import type { Workset } from '@/core/models';
-import { EXERCISE_LIBRARY } from '@/core/exerciseLibrary';
 import { normalizeWorkoutLog, normalizeWorkset } from '@/core/validation';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
+import { generateId } from '@/core/ids';
 import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
@@ -33,19 +34,10 @@ export default function EditWorkoutScreen() {
   const [date, setDate] = useState(originalDate);
   const [name, setName] = useState('');
   const [bodyWeight, setBodyWeight] = useState('');
-  const [type, setType] = useState<'strength' | 'cardio'>('strength');
-  const [groupKey, setGroupKey] = useState('');
-  const [exerciseId, setExerciseId] = useState('');
-  const [sets, setSets] = useState('1');
-  const [reps, setReps] = useState('');
-  const [weight, setWeight] = useState('');
-  const [durationMinutes, setDurationMinutes] = useState('');
-  const [distance, setDistance] = useState('');
-  const [worksets, setWorksets] = useState<Workset[]>([]);
   const [message, setMessage] = useState('');
+  const [cards, setCards] = useState<WorkoutCard[]>(() => [createEmptyCard()]);
   const weightUnit = settings.units === 'metric' ? 'kg' : 'lbs';
   const distanceUnit = settings.units === 'metric' ? 'km' : 'mi';
-  const groupKeys = useMemo(() => Object.keys(EXERCISE_LIBRARY).sort((a, b) => a.localeCompare(b)), []);
   const [pickerState, setPickerState] = useState<PickerState | null>(null);
 
   useEffect(() => {
@@ -55,58 +47,123 @@ export default function EditWorkoutScreen() {
     setBodyWeight(
       typeof currentLog.bodyWeight === 'number' ? String(currentLog.bodyWeight) : '',
     );
-    setWorksets(currentLog.worksets || []);
+    setCards(cardsFromWorksets(currentLog.worksets || []));
   }, [currentLog]);
 
-  const handleAddWorkset = () => {
+  const groupKeys = useMemo(() => {
+    const keys = Object.keys(EXERCISE_LIBRARY);
+    return keys.sort((a, b) => a.localeCompare(b));
+  }, []);
+
+  const handleAddWorkset = (cardId: string) => {
     setMessage('');
-    if (!groupKey || !exerciseId) {
-      setMessage('Select a group and exercise.');
-      return;
-    }
-    const workset: Partial<Workset> =
-      type === 'cardio'
-        ? {
-            type: 'cardio',
-            group: 'cardio',
-            exerciseId,
-            exercise: exerciseId,
-            durationMinutes: durationMinutes ? Number(durationMinutes) : undefined,
-            distance: distance ? Number(distance) : null,
+    setCards((prev) =>
+      prev.map((card) => {
+        if (card.id !== cardId) return card;
+        if (!card.groupKey || !card.exerciseId) {
+          setMessage('Select a group and exercise.');
+          return card;
+        }
+        if (card.type === 'cardio') {
+          let minutes = toNumber(card.durationMinutes);
+          let distance = toNumber(card.distance);
+          if (card.sets.length > 0) {
+            const last = card.sets[card.sets.length - 1];
+            minutes = typeof last.durationMinutes === 'number' ? last.durationMinutes : minutes;
+            distance = typeof last.distance === 'number' ? last.distance : distance;
           }
-        : {
-            type: 'strength',
-            group: groupKey,
-            exerciseId,
-            exercise: exerciseId,
-            sets: sets ? Number(sets) : 1,
-            reps: reps ? Number(reps) : undefined,
-            repsPerSet: reps ? Number(reps) : undefined,
-            weight: weight ? Number(weight) : undefined,
+          if (!minutes || minutes <= 0) {
+            setMessage('Enter a duration.');
+            return card;
+          }
+          return {
+            ...card,
+            sets: [
+              ...card.sets,
+              {
+                durationMinutes: minutes,
+                distance: distance ?? undefined,
+              },
+            ],
+            durationMinutes: String(minutes),
+            distance: distance ? String(distance) : '',
           };
-    const normalized = normalizeWorkset(workset);
-    setWorksets((prev) => [...prev, normalized]);
-    setReps('');
-    setWeight('');
-    setDurationMinutes('');
-    setDistance('');
+        }
+        let repsValue = toNumber(card.reps);
+        let weightValue = toNumber(card.weight);
+        if (card.sets.length > 0) {
+          const last = card.sets[card.sets.length - 1];
+          repsValue = typeof last.reps === 'number' ? last.reps : repsValue;
+          weightValue = typeof last.weight === 'number' ? last.weight : weightValue;
+        }
+        if (!repsValue || !weightValue) {
+          setMessage('Enter reps and weight.');
+          return card;
+        }
+        return {
+          ...card,
+          sets: [...card.sets, { reps: repsValue, weight: weightValue }],
+          reps: String(repsValue),
+          weight: String(weightValue),
+        };
+      }),
+    );
   };
 
-  const handleRemoveWorkset = (index: number) => {
-    setWorksets((prev) => prev.filter((_, idx) => idx !== index));
+  const handleAddExerciseCard = () => {
+    setCards((prev) => [...prev, createEmptyCard()]);
+  };
+
+  const handleRemoveExerciseCard = (cardId: string) => {
+    setCards((prev) => (prev.length <= 1 ? prev : prev.filter((card) => card.id !== cardId)));
+  };
+
+  const updateCard = (cardId: string, patch: Partial<WorkoutCard>) => {
+    setCards((prev) => prev.map((card) => (card.id === cardId ? { ...card, ...patch } : card)));
+  };
+
+  const updateSet = (cardId: string, index: number, patch: Partial<WorkoutCardSet>) => {
+    setCards((prev) =>
+      prev.map((card) => {
+        if (card.id !== cardId) return card;
+        const nextSets = card.sets.map((set, setIndex) =>
+          setIndex === index ? { ...set, ...patch } : set,
+        );
+        return { ...card, sets: nextSets };
+      }),
+    );
+  };
+
+  const removeSet = (cardId: string, index: number) => {
+    setCards((prev) =>
+      prev.map((card) => {
+        if (card.id !== cardId) return card;
+        const nextSets = card.sets.filter((_, setIndex) => setIndex !== index);
+        return { ...card, sets: nextSets };
+      }),
+    );
   };
 
   const handleSave = async () => {
     setMessage('');
-    if (!currentLog) return;
+    if (!currentLog) {
+      setMessage('Workout not found.');
+      return;
+    }
+    const worksets = buildWorksets(cards);
+    if (!worksets.length) {
+      setMessage('Add at least one workset.');
+      return;
+    }
+    const bodyWeightValue = toNumber(bodyWeight);
     const normalized = normalizeWorkoutLog({
       date,
       name,
-      bodyWeight: bodyWeight ? Number(bodyWeight) : null,
+      bodyWeight: bodyWeightValue ?? null,
       worksets,
     });
     if (!normalized.worksets.length) {
-      setMessage('Add at least one workset.');
+      setMessage('Workout is incomplete.');
       return;
     }
     await updateWorkoutLog(originalDate, normalized);
@@ -116,7 +173,7 @@ export default function EditWorkoutScreen() {
   if (!hydrated || loading) {
     return (
       <Screen currentUserName={user?.name} scroll={false}>
-        <ThemedText type="subtitle">Loading workout...</ThemedText>
+        <ThemedText type="subtitle">Loading...</ThemedText>
       </Screen>
     );
   }
@@ -137,7 +194,7 @@ export default function EditWorkoutScreen() {
     >
       <View style={styles.topRow}>
         <Pressable style={styles.backButton} onPress={() => router.back()}>
-          <ThemedText style={styles.backButtonText}>? Back</ThemedText>
+          <ThemedText style={styles.backButtonText}>Back</ThemedText>
         </Pressable>
       </View>
 
@@ -166,160 +223,364 @@ export default function EditWorkoutScreen() {
           style={styles.input}
           value={name}
           onChangeText={setName}
-          placeholder="Workout name"
+          placeholder="Workout name (optional)"
           placeholderTextColor={theme.colors.mutedText}
         />
-        <ThemedText style={styles.label}>Body weight</ThemedText>
+        <ThemedText style={styles.label}>Body weight ({weightUnit})</ThemedText>
         <TextInput
           style={styles.input}
           value={bodyWeight}
           onChangeText={setBodyWeight}
-          placeholder="Body weight"
+          placeholder={`Body weight (${weightUnit})`}
           placeholderTextColor={theme.colors.mutedText}
           keyboardType="numeric"
         />
 
         <ThemedText type="defaultSemiBold" style={styles.sectionTitle}>Sets of the day</ThemedText>
-        <ThemedText style={styles.label}>Type</ThemedText>
-        <View style={styles.chipRow}>
-          {['strength', 'cardio'].map((value) => (
-            <Pressable
-              key={value}
-              onPress={() => {
-                setType(value as 'strength' | 'cardio');
-                if (value === 'cardio') {
-                  setGroupKey('cardio');
-                }
-              }}
-            >
-              <Pill variant={type === value ? 'active' : 'outline'} style={styles.chip}>
-                <ThemedText style={styles.chipText}>{value}</ThemedText>
-              </Pill>
-            </Pressable>
-          ))}
-        </View>
-        <ThemedText style={styles.label}>Exercise</ThemedText>
-        <View style={styles.pickerRow}>
-          <Pressable
-            style={styles.pickerField}
-            onPress={() =>
-              setPickerState({
-                kind: 'group',
-                title: 'Muscle Group',
-                items: groupKeys.map((group) => ({
-                  label: labelFromGroupKey(group),
-                  value: group,
-                })),
-                selectedValue: groupKey,
-                searchable: true,
-              })
-            }
-          >
-            <ThemedText style={styles.pickerText}>
-              {groupKey ? labelFromGroupKey(groupKey) : 'Muscle Group'}
-            </ThemedText>
-          </Pressable>
-          <Pressable
-            style={[styles.pickerField, !groupKey ? styles.pickerFieldDisabled : null]}
-            onPress={() => {
-              if (!groupKey) return;
-              setPickerState({
-                kind: 'exercise',
-                title: 'Exercise',
-                items: (EXERCISE_LIBRARY[groupKey] || []).map((exercise) => ({
-                  label: exercise.name,
-                  value: exercise.id,
-                })),
-                selectedValue: exerciseId,
-                searchable: true,
-              });
-            }}
-          >
-            <ThemedText style={styles.pickerText}>
-              {exerciseId ? exerciseId : 'Exercise'}
-            </ThemedText>
-          </Pressable>
-        </View>
-        {type === 'cardio' ? (
-          <>
-            <ThemedText style={styles.label}>Duration</ThemedText>
-            <TextInput
-              style={styles.input}
-              value={durationMinutes}
-              onChangeText={setDurationMinutes}
-              placeholder="Minutes"
-              placeholderTextColor={theme.colors.mutedText}
-              keyboardType="numeric"
-            />
-            <ThemedText style={styles.label}>Distance</ThemedText>
-            <TextInput
-              style={styles.input}
-              value={distance}
-              onChangeText={setDistance}
-              placeholder={`Distance (${distanceUnit})`}
-              placeholderTextColor={theme.colors.mutedText}
-              keyboardType="numeric"
-            />
-          </>
-        ) : (
-          <>
-            <ThemedText style={styles.label}>Sets</ThemedText>
-            <TextInput
-              style={styles.input}
-              value={sets}
-              onChangeText={setSets}
-              placeholder="Sets"
-              placeholderTextColor={theme.colors.mutedText}
-              keyboardType="numeric"
-            />
-            <ThemedText style={styles.label}>Reps</ThemedText>
-            <TextInput
-              style={styles.input}
-              value={reps}
-              onChangeText={setReps}
-              placeholder="Reps"
-              placeholderTextColor={theme.colors.mutedText}
-              keyboardType="numeric"
-            />
-            <ThemedText style={styles.label}>Weight</ThemedText>
-            <TextInput
-              style={styles.input}
-              value={weight}
-              onChangeText={setWeight}
-              placeholder={`Weight (${weightUnit})`}
-              placeholderTextColor={theme.colors.mutedText}
-              keyboardType="numeric"
-            />
-          </>
-        )}
-        <Pressable style={styles.addWorksetButton} onPress={handleAddWorkset}>
-          <ThemedText style={styles.addWorksetText}>+ Add set</ThemedText>
+
+        {cards.map((card) => {
+          const exerciseOptions = card.groupKey ? EXERCISE_LIBRARY[card.groupKey] || [] : [];
+          return (
+            <View key={card.id} style={styles.exerciseCard}>
+              <View style={styles.exerciseHeader}>
+                <View style={styles.pickerRow}>
+                  <Pressable
+                    style={styles.pickerField}
+                    onPress={() =>
+                      setPickerState({
+                        cardId: card.id,
+                        kind: 'group',
+                        title: 'Muscle Group',
+                        items: groupKeys.map((group) => ({
+                          label: labelFromGroupKey(group),
+                          value: group,
+                        })),
+                        selectedValue: card.groupKey,
+                        searchable: true,
+                      })
+                    }
+                  >
+                    <ThemedText style={styles.pickerText}>
+                      {card.groupKey ? labelFromGroupKey(card.groupKey) : 'Muscle Group'}
+                    </ThemedText>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.pickerField, !card.groupKey ? styles.pickerFieldDisabled : null]}
+                    onPress={() => {
+                      if (!card.groupKey) return;
+                      setPickerState({
+                        cardId: card.id,
+                        kind: 'exercise',
+                        title: 'Exercise',
+                        items: exerciseOptions.map((exercise) => ({
+                          label: exercise.name,
+                          value: exercise.id,
+                        })),
+                        selectedValue: card.exerciseId,
+                        searchable: true,
+                      });
+                    }}
+                  >
+                    <ThemedText style={styles.pickerText}>
+                      {card.exerciseId ? getExerciseName(card.exerciseId) ?? card.exerciseId : 'Exercise'}
+                    </ThemedText>
+                  </Pressable>
+                </View>
+                <Pressable style={styles.removeButton} onPress={() => handleRemoveExerciseCard(card.id)}>
+                  <ThemedText style={styles.removeButtonText}>X</ThemedText>
+                </Pressable>
+              </View>
+
+              {card.type === 'cardio' ? (
+                card.sets.length === 0 ? (
+                  <View style={styles.stepperRow}>
+                    <View style={styles.stepperField}>
+                      <Pressable
+                        style={styles.stepperButton}
+                        onPress={() =>
+                          updateCard(card.id, {
+                            durationMinutes: adjustNumber(card.durationMinutes, -1, 0),
+                          })
+                        }
+                      >
+                        <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                      </Pressable>
+                      <TextInput
+                        style={styles.stepperInput}
+                        value={card.durationMinutes}
+                        onChangeText={(value) => updateCard(card.id, { durationMinutes: value })}
+                        placeholder="Minutes"
+                        placeholderTextColor={theme.colors.mutedText}
+                        keyboardType="numeric"
+                      />
+                      <Pressable
+                        style={styles.stepperButton}
+                        onPress={() =>
+                          updateCard(card.id, {
+                            durationMinutes: adjustNumber(card.durationMinutes, 1, 0),
+                          })
+                        }
+                      >
+                        <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                      </Pressable>
+                    </View>
+                    <View style={styles.stepperField}>
+                      <Pressable
+                        style={styles.stepperButton}
+                        onPress={() =>
+                          updateCard(card.id, {
+                            distance: adjustNumber(card.distance, -0.1, 0, 1),
+                          })
+                        }
+                      >
+                        <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                      </Pressable>
+                      <TextInput
+                        style={styles.stepperInput}
+                        value={card.distance}
+                        onChangeText={(value) => updateCard(card.id, { distance: value })}
+                        placeholder={`Distance (${distanceUnit})`}
+                        placeholderTextColor={theme.colors.mutedText}
+                        keyboardType="numeric"
+                      />
+                      <Pressable
+                        style={styles.stepperButton}
+                        onPress={() =>
+                          updateCard(card.id, {
+                            distance: adjustNumber(card.distance, 0.1, 0, 1),
+                          })
+                        }
+                      >
+                        <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.setsList}>
+                    {card.sets.map((set, index) => (
+                      <View key={`${card.id}-${index}`} style={styles.setRow}>
+                        <View style={styles.stepperField}>
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              updateSet(card.id, index, {
+                                durationMinutes: adjustNumeric(set.durationMinutes, -1, 0),
+                              })
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                          </Pressable>
+                          <TextInput
+                            style={styles.stepperInput}
+                            value={formatSetValue(set.durationMinutes)}
+                            onChangeText={(value) =>
+                              updateSet(card.id, index, { durationMinutes: toNumber(value) ?? 0 })
+                            }
+                            placeholder="Minutes"
+                            placeholderTextColor={theme.colors.mutedText}
+                            keyboardType="numeric"
+                          />
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              updateSet(card.id, index, {
+                                durationMinutes: adjustNumeric(set.durationMinutes, 1, 0),
+                              })
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                          </Pressable>
+                        </View>
+                        <View style={styles.stepperField}>
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              updateSet(card.id, index, {
+                                distance: adjustNumeric(set.distance, -0.1, 0, 1),
+                              })
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                          </Pressable>
+                          <TextInput
+                            style={styles.stepperInput}
+                            value={formatSetValue(set.distance)}
+                            onChangeText={(value) =>
+                              updateSet(card.id, index, { distance: toNumber(value) ?? undefined })
+                            }
+                            placeholder={`Distance (${distanceUnit})`}
+                            placeholderTextColor={theme.colors.mutedText}
+                            keyboardType="numeric"
+                          />
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              updateSet(card.id, index, {
+                                distance: adjustNumeric(set.distance, 0.1, 0, 1),
+                              })
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                          </Pressable>
+                        </View>
+                        <Pressable
+                          style={styles.setRemoveButton}
+                          onPress={() => removeSet(card.id, index)}
+                        >
+                          <ThemedText style={styles.setRemoveText}>X</ThemedText>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                )
+              ) : card.sets.length === 0 ? (
+                <View style={styles.stepperRow}>
+                  <View style={styles.stepperField}>
+                    <Pressable
+                      style={styles.stepperButton}
+                      onPress={() =>
+                        updateCard(card.id, { reps: adjustNumber(card.reps, -1, 0) })
+                      }
+                    >
+                      <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                    </Pressable>
+                    <TextInput
+                      style={styles.stepperInput}
+                      value={card.reps}
+                      onChangeText={(value) => updateCard(card.id, { reps: value })}
+                      placeholder="Reps"
+                      placeholderTextColor={theme.colors.mutedText}
+                      keyboardType="numeric"
+                    />
+                    <Pressable
+                      style={styles.stepperButton}
+                      onPress={() =>
+                        updateCard(card.id, { reps: adjustNumber(card.reps, 1, 0) })
+                      }
+                    >
+                      <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                    </Pressable>
+                  </View>
+                  <View style={styles.stepperField}>
+                    <Pressable
+                      style={styles.stepperButton}
+                      onPress={() =>
+                        updateCard(card.id, { weight: adjustNumber(card.weight, -5, 0) })
+                      }
+                    >
+                      <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                    </Pressable>
+                    <TextInput
+                      style={styles.stepperInput}
+                      value={card.weight}
+                      onChangeText={(value) => updateCard(card.id, { weight: value })}
+                      placeholder={`Weight (${weightUnit})`}
+                      placeholderTextColor={theme.colors.mutedText}
+                      keyboardType="numeric"
+                    />
+                    <Pressable
+                      style={styles.stepperButton}
+                      onPress={() =>
+                        updateCard(card.id, { weight: adjustNumber(card.weight, 5, 0) })
+                      }
+                    >
+                      <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.setsList}>
+                  {card.sets.map((set, index) => (
+                    <View key={`${card.id}-${index}`} style={styles.setRow}>
+                      <View style={styles.stepperField}>
+                        <Pressable
+                          style={styles.stepperButton}
+                          onPress={() =>
+                            updateSet(card.id, index, {
+                              reps: adjustNumeric(set.reps, -1, 0),
+                            })
+                          }
+                        >
+                          <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                        </Pressable>
+                        <TextInput
+                          style={styles.stepperInput}
+                          value={formatSetValue(set.reps)}
+                          onChangeText={(value) =>
+                            updateSet(card.id, index, { reps: toNumber(value) ?? 0 })
+                          }
+                          placeholder="Reps"
+                          placeholderTextColor={theme.colors.mutedText}
+                          keyboardType="numeric"
+                        />
+                        <Pressable
+                          style={styles.stepperButton}
+                          onPress={() =>
+                            updateSet(card.id, index, {
+                              reps: adjustNumeric(set.reps, 1, 0),
+                            })
+                          }
+                        >
+                          <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                        </Pressable>
+                      </View>
+                      <View style={styles.stepperField}>
+                        <Pressable
+                          style={styles.stepperButton}
+                          onPress={() =>
+                            updateSet(card.id, index, {
+                              weight: adjustNumeric(set.weight, -5, 0),
+                            })
+                          }
+                        >
+                          <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                        </Pressable>
+                        <TextInput
+                          style={styles.stepperInput}
+                          value={formatSetValue(set.weight)}
+                          onChangeText={(value) =>
+                            updateSet(card.id, index, { weight: toNumber(value) ?? 0 })
+                          }
+                          placeholder={`Weight (${weightUnit})`}
+                          placeholderTextColor={theme.colors.mutedText}
+                          keyboardType="numeric"
+                        />
+                        <Pressable
+                          style={styles.stepperButton}
+                          onPress={() =>
+                            updateSet(card.id, index, {
+                              weight: adjustNumeric(set.weight, 5, 0),
+                            })
+                          }
+                        >
+                          <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                        </Pressable>
+                      </View>
+                      <Pressable
+                        style={styles.setRemoveButton}
+                        onPress={() => removeSet(card.id, index)}
+                      >
+                        <ThemedText style={styles.setRemoveText}>X</ThemedText>
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              <Pressable style={styles.addWorksetButton} onPress={() => handleAddWorkset(card.id)}>
+                <ThemedText style={styles.addWorksetText}>+ Add set</ThemedText>
+              </Pressable>
+            </View>
+          );
+        })}
+
+        <Pressable style={styles.addExerciseButton} onPress={handleAddExerciseCard}>
+          <ThemedText style={styles.addWorksetText}>+ Add exercise</ThemedText>
         </Pressable>
         {message ? <ThemedText style={styles.messageText}>{message}</ThemedText> : null}
       </GlassCard>
 
-      <GlassCard>
-        <ThemedText type="subtitle">Worksets</ThemedText>
-        {worksets.length === 0 ? (
-          <ThemedText style={styles.mutedText}>No worksets added.</ThemedText>
-        ) : (
-          worksets.map((workset, index) => (
-            <View key={`${workset.exerciseId}-${index}`} style={styles.worksetRow}>
-              <ThemedText type="defaultSemiBold">{workset.exercise}</ThemedText>
-              <ThemedText style={styles.mutedText}>
-                {workset.type === 'cardio'
-                  ? `${workset.durationMinutes} min${workset.distance ? ` - ${workset.distance} ${distanceUnit}` : ''}`
-                  : `${workset.reps} reps - ${workset.weight} ${weightUnit}`}
-              </ThemedText>
-              <Pressable onPress={() => handleRemoveWorkset(index)}>
-                <ThemedText style={styles.dangerText}>Remove</ThemedText>
-              </Pressable>
-            </View>
-          ))
-        )}
-      </GlassCard>
-
-      <PrimaryButton title="Save Changes" onPress={handleSave} />
+      <PrimaryButton title="Save changes" onPress={handleSave} />
 
       <PickerSheet
         visible={Boolean(pickerState)}
@@ -331,11 +592,13 @@ export default function EditWorkoutScreen() {
         onSelect={(value) => {
           if (!pickerState) return;
           if (pickerState.kind === 'group') {
-            setGroupKey(value);
-            setExerciseId('');
-            setType(value === 'cardio' ? 'cardio' : 'strength');
+            updateCard(pickerState.cardId, {
+              groupKey: value,
+              exerciseId: '',
+              type: value === 'cardio' ? 'cardio' : 'strength',
+            });
           } else {
-            setExerciseId(value);
+            updateCard(pickerState.cardId, { exerciseId: value });
           }
           setPickerState(null);
         }}
@@ -393,18 +656,21 @@ const styles = StyleSheet.create({
   sectionTitle: {
     marginTop: theme.spacing.xs,
   },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  exerciseCard: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.md,
+    backgroundColor: 'rgba(8, 12, 30, 0.6)',
     gap: theme.spacing.sm,
   },
-  chip: {
-    paddingHorizontal: theme.spacing.sm,
-  },
-  chipText: {
-    textTransform: 'capitalize',
+  exerciseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
   },
   pickerRow: {
+    flex: 1,
     gap: theme.spacing.sm,
   },
   pickerField: {
@@ -425,6 +691,76 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Outfit-Medium',
   },
+  removeButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.danger,
+  },
+  removeButtonText: {
+    color: theme.colors.textOnAccent,
+    fontFamily: 'Outfit-Medium',
+    fontSize: 12,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+  },
+  setsList: {
+    gap: theme.spacing.sm,
+  },
+  setRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  stepperField: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.xs,
+    backgroundColor: 'rgba(10, 14, 35, 0.65)',
+  },
+  stepperButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(11, 20, 40, 0.6)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  stepperButtonText: {
+    color: theme.colors.text,
+    fontFamily: 'Outfit-Medium',
+  },
+  stepperInput: {
+    flex: 1,
+    paddingVertical: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.xs,
+    color: theme.colors.text,
+    textAlign: 'center',
+  },
+  setRemoveButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.danger,
+  },
+  setRemoveText: {
+    color: theme.colors.textOnAccent,
+    fontFamily: 'Outfit-Medium',
+    fontSize: 12,
+  },
   addWorksetButton: {
     borderWidth: 1,
     borderStyle: 'dashed',
@@ -434,27 +770,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'rgba(11, 20, 40, 0.55)',
   },
+  addExerciseButton: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(90, 111, 180, 0.65)',
+    borderRadius: 999,
+    paddingVertical: theme.spacing.sm + 2,
+    alignItems: 'center',
+    backgroundColor: 'rgba(11, 20, 40, 0.4)',
+    marginTop: theme.spacing.sm,
+  },
   addWorksetText: {
     color: theme.colors.text,
     fontFamily: 'Outfit-Medium',
     fontSize: 12,
-  },
-  worksetRow: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: theme.radii.sm,
-    padding: theme.spacing.md,
-    gap: theme.spacing.xs,
-    backgroundColor: 'rgba(8, 12, 30, 0.6)',
   },
   mutedText: {
     color: theme.colors.mutedText,
   },
   messageText: {
     color: theme.colors.accentTeal,
-  },
-  dangerText: {
-    color: theme.colors.danger,
   },
 });
 
@@ -465,9 +800,133 @@ function labelFromGroupKey(key: string): string {
 }
 
 type PickerState = {
+  cardId: string;
   kind: 'group' | 'exercise';
   title: string;
-  items: Array<{ label: string; value: string }>;
+  items: { label: string; value: string }[];
   selectedValue?: string;
   searchable?: boolean;
 };
+
+type WorkoutCardSet = {
+  reps?: number;
+  weight?: number;
+  durationMinutes?: number;
+  distance?: number;
+};
+
+type WorkoutCard = {
+  id: string;
+  type: 'strength' | 'cardio';
+  groupKey: string;
+  exerciseId: string;
+  reps: string;
+  weight: string;
+  durationMinutes: string;
+  distance: string;
+  sets: WorkoutCardSet[];
+};
+
+function createEmptyCard(): WorkoutCard {
+  return {
+    id: generateId('card'),
+    type: 'strength',
+    groupKey: '',
+    exerciseId: '',
+    reps: '',
+    weight: '',
+    durationMinutes: '',
+    distance: '',
+    sets: [],
+  };
+}
+
+function toNumber(value: string): number | null {
+  const num = parseFloat(value);
+  return Number.isNaN(num) ? null : num;
+}
+
+function adjustNumber(value: string, delta: number, min = 0, precision = 0): string {
+  const current = toNumber(value) ?? 0;
+  const next = Math.max(min, current + delta);
+  return precision > 0 ? next.toFixed(precision) : String(Math.round(next));
+}
+
+function adjustNumeric(value: number | undefined, delta: number, min = 0, precision = 0): number {
+  const current = typeof value === 'number' && !Number.isNaN(value) ? value : 0;
+  const next = Math.max(min, current + delta);
+  return precision > 0 ? Number(next.toFixed(precision)) : Math.round(next);
+}
+
+function formatSetValue(value?: number): string {
+  if (typeof value !== 'number' || Number.isNaN(value)) return '';
+  return String(value);
+}
+
+function cardsFromWorksets(worksets: Workset[]): WorkoutCard[] {
+  if (!worksets.length) return [createEmptyCard()];
+  const map = new Map<string, WorkoutCard>();
+  worksets.forEach((workset) => {
+    const key = `${workset.type}:${workset.group}:${workset.exerciseId}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        id: generateId('card'),
+        type: workset.type,
+        groupKey: workset.group,
+        exerciseId: workset.exerciseId,
+        reps: '',
+        weight: '',
+        durationMinutes: '',
+        distance: '',
+        sets: [],
+      });
+    }
+    const card = map.get(key);
+    if (!card) return;
+    if (workset.type === 'cardio') {
+      if (workset.durationMinutes > 0) {
+        card.sets.push({
+          durationMinutes: workset.durationMinutes ?? 0,
+          distance: workset.distance ?? undefined,
+        });
+      }
+    } else {
+      if (workset.reps > 0 && workset.weight > 0) {
+        card.sets.push({
+          reps: workset.reps ?? 0,
+          weight: workset.weight ?? 0,
+        });
+      }
+    }
+  });
+  return Array.from(map.values());
+}
+
+function buildWorksets(cards: WorkoutCard[]): Workset[] {
+  return cards.flatMap((card) => {
+    if (!card.groupKey || !card.exerciseId || !card.sets.length) return [];
+    const exerciseName = getExerciseName(card.exerciseId) ?? card.exerciseId;
+    return card.sets.map((set) => {
+      const workset: Partial<Workset> =
+        card.type === 'cardio'
+          ? {
+              type: 'cardio',
+              group: 'cardio',
+              exerciseId: card.exerciseId,
+              exercise: exerciseName,
+              durationMinutes: set.durationMinutes ?? undefined,
+              distance: set.distance ?? null,
+            }
+          : {
+              type: 'strength',
+              group: card.groupKey,
+              exerciseId: card.exerciseId,
+              exercise: exerciseName,
+              reps: set.reps ?? undefined,
+              repsPerSet: set.reps ?? undefined,
+              weight: set.weight ?? undefined,
+            };
+      return normalizeWorkset(workset);
+    });
+  });
+}

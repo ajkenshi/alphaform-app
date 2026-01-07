@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Animated,
   Dimensions,
   Modal,
@@ -15,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { theme } from '@/ui/theme';
+import { InfoModal } from '@/ui/InfoModal';
 
 type SideMenuProps = {
   visible: boolean;
@@ -37,7 +37,7 @@ const NAV_ITEMS: MenuItem[] = [
 ];
 
 const XP_ITEMS: MenuItem[] = [
-  { label: 'How does XP work?', icon: 'help-circle-outline' },
+  { label: 'How does AlphaForm work?', icon: 'help-circle-outline', route: '/xp' },
 ];
 
 const MORE_ITEMS: MenuItem[] = [
@@ -53,14 +53,18 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
   const progress = useRef(new Animated.Value(0)).current;
   const panelWidth = Math.min(300, Dimensions.get('window').width * 0.78);
   const isDragging = useRef(false);
+  const [info, setInfo] = useState<{ title: string; message: string } | null>(null);
 
   const handleNavigate = (item: MenuItem) => {
-    onClose();
     if (item.route) {
+      onClose();
       router.push(item.route);
       return;
     }
-    Alert.alert('Coming soon', `${item.label} will be available soon.`);
+    setInfo({
+      title: 'Coming soon',
+      message: `${item.label} will be available soon in AlphaForm.`,
+    });
   };
 
   const isActive = useMemo(() => {
@@ -148,7 +152,7 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
           </View>
 
           <View style={styles.section}>
-            <ThemedText style={styles.sectionLabel}>XP & LEVELS</ThemedText>
+            <ThemedText style={styles.sectionLabel}>ALPHAFORM</ThemedText>
             {XP_ITEMS.map((item) => (
               <Pressable
                 key={item.label}
@@ -174,6 +178,15 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
           </View>
         </Animated.View>
       </Pressable>
+      <InfoModal
+        visible={Boolean(info)}
+        title={info?.title ?? ''}
+        message={info?.message ?? ''}
+        onClose={() => {
+          setInfo(null);
+          onClose();
+        }}
+      />
     </Modal>
   );
 }

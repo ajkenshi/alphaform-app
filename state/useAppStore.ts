@@ -56,11 +56,8 @@ export const useAppStore = create<StoreState>((set, get) => ({
         const userIds = Object.keys(data.users || {});
         if (userIds.length) {
           data = storageSetCurrentUser(data, userIds[0]);
-        } else {
-          const created = storageCreateUser(data, 'User', { units: data.settings.units });
-          data = created.data;
+          await saveData(data);
         }
-        await saveData(data);
       }
       if (__DEV__) {
         const counts = getEntryCounts(data);

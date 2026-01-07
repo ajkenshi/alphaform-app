@@ -1,0 +1,483 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+
+import type { WorkoutLog, Workset } from '@/core/models';
+import { EXERCISE_LIBRARY } from '@/core/exerciseLibrary';
+import { formatDateDisplay, sortByDateDesc } from '@/core/date';
+import { ThemedText } from '@/components/themed-text';
+import { useAppStore, useCurrentUser } from '@/state/useAppStore';
+import { theme } from '@/ui/theme';
+import { Screen } from '@/ui/Screen';
+import { GlassCard } from '@/ui/GlassCard';
+import { Pill } from '@/ui/Pill';
+import { ConfirmModal } from '@/ui/ConfirmModal';
+
+type GroupedWorksets = Record<string, Record<string, Workset[]>>;
+
+type MonthBucket = {
+  key: string;
+  label: string;
+  logs: WorkoutLog[];
+};
+
+type YearBucket = {
+  year: string;
+  months: MonthBucket[];
+};
+
+const MONTH_LABELS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+export default function WorkoutHistoryScreen() {
+  const router = useRouter();
+  const hydrated = useAppStore((state) => state.hydrated);
+  const loading = useAppStore((state) => state.loading);
+  const deleteWorkoutLog = useAppStore((state) => state.deleteWorkoutLog);
+  const settings = useAppStore((state) => state.data.settings);
+  const user = useCurrentUser();
+
+  const logs = useMemo(() => {
+    if (!user?.logs) return [];
+    return sortByDateDesc(user.logs);
+  }, [user?.logs]);
+
+  const grouped = useMemo<YearBucket[]>(() => {
+    const map = new Map<string, Map<string, WorkoutLog[]>>();
+    logs.forEach((log) => {
+      const year = log.date.slice(0, 4);
+      const monthKey = log.date.slice(0, 7);
+      if (!map.has(year)) map.set(year, new Map());
+      const monthMap = map.get(year);
+      if (!monthMap) return;
+      if (!monthMap.has(monthKey)) monthMap.set(monthKey, []);
+      monthMap.get(monthKey)?.push(log);
+    });
+
+    const years = Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([year, monthMap]) => {
+        const months = Array.from(monthMap.entries())
+          .sort((a, b) => b[0].localeCompare(a[0]))
+          .map(([key, monthLogs]) => ({
+            key,
+            label: formatMonthLabel(key),
+            logs: sortByDateDesc(monthLogs),
+          }));
+        return { year, months };
+      });
+
+    return years;
+  }, [logs]);
+
+  const [expandedYear, setExpandedYear] = useState<string | null>(null);
+  const [expandedMonth, setExpandedMonth] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [confirmDate, setConfirmDate] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!logs.length) {
+      setExpandedYear(null);
+      setExpandedMonth(null);
+      setSelectedDate(null);
+      return;
+    }
+    if (!selectedDate || !logs.find((log) => log.date === selectedDate)) {
+      const first = logs[0];
+      setSelectedDate(first.date);
+      setExpandedYear(first.date.slice(0, 4));
+      setExpandedMonth(first.date.slice(0, 7));
+    }
+  }, [logs, selectedDate]);
+
+  const selectedLog = logs.find((log) => log.date === selectedDate) || null;
+
+  const groupedWorksets = useMemo(() => {
+    if (!selectedLog?.worksets) return {};
+    return selectedLog.worksets.reduce<GroupedWorksets>((acc, workset) => {
+      const groupKey = workset.group || 'other';
+      const exerciseKey = workset.exerciseId || workset.exercise;
+      if (!acc[groupKey]) acc[groupKey] = {};
+      if (!acc[groupKey][exerciseKey]) acc[groupKey][exerciseKey] = [];
+      acc[groupKey][exerciseKey].push(workset);
+      return acc;
+    }, {});
+  }, [selectedLog]);
+
+  const handleDelete = (date: string) => {
+    setConfirmDate(date);
+  };
+
+  if (!hydrated || loading) {
+    return (
+      <Screen currentUserName={user?.name} scroll={false}>
+        <ThemedText type="subtitle">Loading history...</ThemedText>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen
+      currentUserName={user?.name}
+      onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
+      scroll
+    >
+      <View style={styles.topRow}>
+        <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <ThemedText style={styles.backButtonText}>Back</ThemedText>
+        </Pressable>
+      </View>
+
+      <GlassCard variant="elevated">
+        <View style={styles.headerRow}>
+          <View>
+            <ThemedText type="title">History</ThemedText>
+            <ThemedText style={styles.mutedText}>Routines</ThemedText>
+          </View>
+          <Pill variant="neutral" style={styles.badgeSoft}>
+            <ThemedText style={styles.badgeText}>Routines</ThemedText>
+          </Pill>
+        </View>
+
+        {!user ? (
+          <ThemedText style={styles.mutedText}>Create a user first.</ThemedText>
+        ) : !grouped.length ? (
+          <ThemedText style={styles.mutedText}>No workouts logged yet.</ThemedText>
+        ) : (
+          <View style={styles.historyList}>
+            {grouped.map((year) => {
+              const yearExpanded = expandedYear === year.year;
+              return (
+                <View key={year.year} style={styles.yearBlock}>
+                  <Pressable
+                    onPress={() => {
+                      setExpandedYear(yearExpanded ? null : year.year);
+                      if (!yearExpanded && year.months[0]) {
+                        setExpandedMonth(year.months[0].key);
+                      }
+                    }}
+                  >
+                    <Pill variant="neutral" style={styles.yearChip}>
+                      <ThemedText style={styles.badgeText}>{year.year}</ThemedText>
+                    </Pill>
+                  </Pressable>
+
+                  {yearExpanded ? (
+                    <View style={styles.monthBlock}>
+                      {year.months.map((month) => {
+                        const monthExpanded = expandedMonth === month.key;
+                        return (
+                          <View key={month.key} style={styles.monthSection}>
+                            <Pressable
+                              onPress={() =>
+                                setExpandedMonth(monthExpanded ? null : month.key)
+                              }
+                            >
+                              <Pill variant="neutral" style={styles.monthChip}>
+                                <ThemedText style={styles.badgeText}>{month.label}</ThemedText>
+                              </Pill>
+                            </Pressable>
+
+                            {monthExpanded ? (
+                              <View style={styles.logList}>
+                                {month.logs.map((log) => {
+                                  const isSelected = log.date === selectedDate;
+                                  return (
+                                    <View key={log.date} style={styles.logRow}>
+                                      <Pressable
+                                        style={[
+                                          styles.logButton,
+                                          isSelected ? styles.logButtonActive : null,
+                                        ]}
+                                        onPress={() => setSelectedDate(log.date)}
+                                      >
+                                        <ThemedText type="defaultSemiBold">
+                                          {formatDateDisplay(log.date, settings)} -{' '}
+                                          {formatWorkoutTitle(log)}
+                                        </ThemedText>
+                                        <ThemedText style={styles.mutedText}>
+                                          {log.worksets.length} sets -{' '}
+                                          {formatWeight(sumVolume(log.worksets), settings)} volume
+                                        </ThemedText>
+                                      </Pressable>
+                                      <View style={styles.rowActions}>
+                                        <Pressable
+                                          style={styles.actionButton}
+                                          onPress={() =>
+                                            router.push({
+                                              pathname: '/workout/edit',
+                                              params: { date: log.date },
+                                            })
+                                          }
+                                        >
+                                          <ThemedText style={styles.actionText}>Edit</ThemedText>
+                                        </Pressable>
+                                        <Pressable
+                                          style={[styles.actionButton, styles.deleteButton]}
+                                          onPress={() => handleDelete(log.date)}
+                                        >
+                                          <ThemedText style={styles.deleteText}>Delete</ThemedText>
+                                        </Pressable>
+                                      </View>
+                                    </View>
+                                  );
+                                })}
+                              </View>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </GlassCard>
+
+      <GlassCard>
+        <View style={styles.detailHeader}>
+          <ThemedText type="subtitle">History</ThemedText>
+          <ThemedText style={styles.mutedText}>
+            {selectedLog ? formatDateDisplay(selectedLog.date, settings) : 'Select a workout'}
+          </ThemedText>
+        </View>
+        {!selectedLog ? (
+          <ThemedText style={styles.mutedText}>Select a workout to see details.</ThemedText>
+        ) : (
+          <View style={styles.detailBody}>
+            <ThemedText type="defaultSemiBold">
+              {formatDateDisplay(selectedLog.date, settings)} - {formatWorkoutTitle(selectedLog)}
+            </ThemedText>
+            {Object.entries(groupedWorksets).map(([group, exercises]) => (
+              <View key={group} style={styles.detailGroup}>
+                <ThemedText style={styles.groupLabel}>{formatLabel(group)}</ThemedText>
+                {Object.entries(exercises).map(([exerciseId, sets]) => (
+                  <View key={exerciseId} style={styles.exerciseBlock}>
+                    <ThemedText type="defaultSemiBold">
+                      {sets[0]?.exercise || exerciseId}
+                    </ThemedText>
+                    {sets.map((set, index) => {
+                      const setIndex = index + 1;
+                      return (
+                        <ThemedText key={`${exerciseId}-${index}`} style={styles.setLine}>
+                          {set.type === 'cardio'
+                            ? `Set ${setIndex}: ${set.durationMinutes} min${
+                                set.distance ? ` - ${formatDistance(set.distance, settings)}` : ''
+                              }`
+                            : `${setIndex} reps x ${formatWeight(set.weight, settings)}`}
+                        </ThemedText>
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        )}
+      </GlassCard>
+      <ConfirmModal
+        visible={Boolean(confirmDate)}
+        title="Delete workout?"
+        message="This will remove the workout log."
+        confirmText="Delete"
+        onConfirm={async () => {
+          if (!confirmDate) return;
+          await deleteWorkoutLog(confirmDate);
+          setConfirmDate(null);
+        }}
+        onCancel={() => setConfirmDate(null)}
+      />
+    </Screen>
+  );
+}
+
+function formatMonthLabel(monthKey: string): string {
+  const [, month] = monthKey.split('-');
+  const idx = Number(month) - 1;
+  const label = MONTH_LABELS[idx] ?? month;
+  return `${label} ${monthKey.slice(0, 4)}`;
+}
+
+function formatLabel(value: string): string {
+  const group = value.toLowerCase();
+  const label = EXERCISE_LIBRARY[group]?.label;
+  if (label) return label;
+  return value
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatWorkoutTitle(log: WorkoutLog): string {
+  if (log.name) return log.name;
+  const groups = new Set<string>();
+  log.worksets.forEach((workset) => {
+    if (!workset.group) return;
+    groups.add(formatLabel(workset.group));
+  });
+  return groups.size ? Array.from(groups).join(' - ') : 'Workout';
+}
+
+function formatWeight(value: number, settings: { units: string; weightPrecision: number }): string {
+  const precision = typeof settings.weightPrecision === 'number' ? settings.weightPrecision : 1;
+  if (settings.units === 'metric') {
+    return `${(value * 0.45359237).toFixed(precision)} kg`;
+  }
+  return `${value.toFixed(precision)} lbs`;
+}
+
+function formatDistance(value: number, settings: { units: string }): string {
+  if (settings.units === 'metric') {
+    return `${value.toFixed(1)} km`;
+  }
+  return `${value.toFixed(1)} mi`;
+}
+
+function sumVolume(worksets: Workset[]): number {
+  return worksets.reduce((sum, set) => {
+    if (set.type === 'cardio') return sum;
+    const reps = typeof set.reps === 'number' ? set.reps : 0;
+    const weight = typeof set.weight === 'number' ? set.weight : 0;
+    return sum + reps * weight;
+  }, 0);
+}
+
+const styles = StyleSheet.create({
+  topRow: {
+    alignItems: 'flex-end',
+    marginBottom: theme.spacing.sm,
+  },
+  backButton: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 999,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
+    backgroundColor: 'rgba(8, 12, 30, 0.6)',
+  },
+  backButtonText: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: theme.spacing.md,
+  },
+  badgeSoft: {
+    backgroundColor: 'rgba(20, 27, 60, 0.9)',
+  },
+  badgeText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  historyList: {
+    marginTop: theme.spacing.sm,
+    gap: theme.spacing.sm,
+  },
+  yearBlock: {
+    gap: theme.spacing.sm,
+  },
+  yearChip: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: theme.spacing.md,
+  },
+  monthBlock: {
+    gap: theme.spacing.sm,
+    paddingLeft: theme.spacing.sm,
+  },
+  monthSection: {
+    gap: theme.spacing.sm,
+  },
+  monthChip: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: theme.spacing.md,
+  },
+  logList: {
+    gap: theme.spacing.sm,
+    paddingLeft: theme.spacing.sm,
+  },
+  logRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  logButton: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.sm,
+    gap: theme.spacing.xs,
+    backgroundColor: 'rgba(8, 12, 30, 0.55)',
+  },
+  logButtonActive: {
+    borderColor: theme.colors.accentTeal,
+  },
+  rowActions: {
+    gap: theme.spacing.xs,
+  },
+  actionButton: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 999,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    backgroundColor: 'rgba(12, 18, 38, 0.8)',
+  },
+  actionText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  deleteButton: {
+    borderColor: 'rgba(255, 75, 106, 0.45)',
+    backgroundColor: 'rgba(255, 75, 106, 0.1)',
+  },
+  deleteText: {
+    color: theme.colors.danger,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  detailHeader: {
+    marginBottom: theme.spacing.sm,
+  },
+  detailBody: {
+    gap: theme.spacing.sm,
+  },
+  detailGroup: {
+    gap: theme.spacing.xs,
+  },
+  groupLabel: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
+  },
+  exerciseBlock: {
+    gap: theme.spacing.xs,
+    paddingLeft: theme.spacing.sm,
+  },
+  setLine: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
+  },
+  mutedText: {
+    color: theme.colors.mutedText,
+  },
+});

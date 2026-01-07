@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
@@ -8,6 +8,8 @@ import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { InfoModal } from '@/ui/InfoModal';
+import { ConfirmModal } from '@/ui/ConfirmModal';
 
 export default function BackupScreen() {
   const router = useRouter();
@@ -17,6 +19,8 @@ export default function BackupScreen() {
 
   const [jsonText, setJsonText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState<{ title: string; message: string } | null>(null);
+  const [confirmImportOpen, setConfirmImportOpen] = useState(false);
 
   async function handleExport() {
     setBusy(true);
@@ -25,40 +29,27 @@ export default function BackupScreen() {
       setJsonText(payload);
       await Share.share({ message: payload });
     } catch (error) {
-      Alert.alert('Export failed', 'Unable to export data.');
+      setInfo({ title: 'Export failed', message: 'Unable to export data.' });
     } finally {
       setBusy(false);
     }
   }
 
   function confirmImport() {
-    Alert.alert(
-      'Import backup?',
-      'This will replace all local data on this device.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Import',
-          style: 'destructive',
-          onPress: () => {
-            void handleImport();
-          },
-        },
-      ],
-    );
+    setConfirmImportOpen(true);
   }
 
   async function handleImport() {
     if (!jsonText.trim()) {
-      Alert.alert('Import failed', 'Paste backup JSON first.');
+      setInfo({ title: 'Import failed', message: 'Paste backup JSON first.' });
       return;
     }
     setBusy(true);
     try {
       await importData(jsonText);
-      Alert.alert('Import complete', 'Your data has been restored.');
+      setInfo({ title: 'Import complete', message: 'Your data has been restored.' });
     } catch (error) {
-      Alert.alert('Import failed', 'Invalid or corrupted backup data.');
+      setInfo({ title: 'Import failed', message: 'Invalid or corrupted backup data.' });
     } finally {
       setBusy(false);
     }
@@ -98,6 +89,23 @@ export default function BackupScreen() {
           </Pressable>
         </View>
       </GlassCard>
+      <ConfirmModal
+        visible={confirmImportOpen}
+        title="Import backup?"
+        message="This will replace all local data on this device."
+        confirmText="Import"
+        onConfirm={() => {
+          setConfirmImportOpen(false);
+          void handleImport();
+        }}
+        onCancel={() => setConfirmImportOpen(false)}
+      />
+      <InfoModal
+        visible={Boolean(info)}
+        title={info?.title ?? ''}
+        message={info?.message ?? ''}
+        onClose={() => setInfo(null)}
+      />
     </Screen>
   );
 }

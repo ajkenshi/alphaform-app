@@ -34,22 +34,6 @@ export function TopHeader({
           </Pressable>
         ) : null}
       </View>
-
-      <View style={styles.actionRow}>
-        <Pressable style={styles.userSelector} onPress={onUserPress}>
-          <ThemedText style={styles.userText}>
-            {currentUserName || 'Select user'}
-          </ThemedText>
-          <Ionicons name="chevron-down" size={16} color={theme.colors.mutedText} />
-        </Pressable>
-        <Pressable
-          style={[styles.newButton, newDisabled ? styles.newButtonDisabled : null]}
-          onPress={onNewPress}
-          disabled={newDisabled}
-        >
-          <ThemedText style={styles.newText}>+ NEW</ThemedText>
-        </Pressable>
-      </View>
     </View>
   );
 }
@@ -83,44 +67,5 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(11, 16, 36, 0.85)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-  },
-  userSelector: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 999,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs + 2,
-    backgroundColor: 'rgba(10, 14, 35, 0.72)',
-  },
-  userText: {
-    color: theme.colors.text,
-    fontFamily: 'Outfit-Medium',
-    fontSize: 13,
-  },
-  newButton: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(124, 255, 196, 0.7)',
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs + 2,
-    backgroundColor: 'rgba(8, 14, 32, 0.85)',
-  },
-  newButtonDisabled: {
-    opacity: 0.4,
-  },
-  newText: {
-    color: theme.colors.accentTeal,
-    fontFamily: 'Outfit-SemiBold',
-    fontSize: 12,
-    letterSpacing: 0.6,
   },
 });

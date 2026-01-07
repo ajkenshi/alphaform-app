@@ -8,6 +8,7 @@ import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { ProgressBar } from '@/ui/ProgressBar';
+import { computeStrengthMetrics } from '@/core/strength';
 
 export default function StrengthScreen() {
   const router = useRouter();
@@ -22,6 +23,11 @@ export default function StrengthScreen() {
       </Screen>
     );
   }
+
+  const metrics = computeStrengthMetrics(user);
+  const overallTier = metrics.overall.tier;
+  const overallLabel = `${overallTier.toUpperCase()} - FULL BODY`;
+  const projectionTier = overallTier.startsWith('Elite') ? 'Elite' : 'Advanced';
 
   return (
     <Screen
@@ -41,20 +47,20 @@ export default function StrengthScreen() {
             <ThemedText style={styles.mutedText}>Your current strength tier</ThemedText>
           </View>
           <Pill variant="active" style={styles.badgeAccent}>
-            <ThemedText style={styles.badgeAccentText}>Beginner</ThemedText>
+            <ThemedText style={styles.badgeAccentText}>{overallTier}</ThemedText>
           </Pill>
         </View>
-        <ThemedText style={styles.strengthLabel}>BEGINNER - FULL BODY</ThemedText>
+        <ThemedText style={styles.strengthLabel}>{overallLabel}</ThemedText>
         <ThemedText style={styles.strengthSubtitle}>
           You are just getting started. Focus on consistency.
         </ThemedText>
         <View style={styles.strengthProgressWrapper}>
-          <View style={styles.strengthProgressFill} />
+          <View style={[styles.strengthProgressFill, { width: `${metrics.overall.score}%` }]} />
         </View>
         <View style={styles.projectionBlock}>
           <ThemedText style={styles.labelSmall}>Projection highlight</ThemedText>
           <ThemedText style={styles.projectionText}>
-            If you keep your current pace you could reach: ADVANCED
+            If you keep your current pace you could reach: {projectionTier.toUpperCase()}
           </ThemedText>
         </View>
       </GlassCard>
@@ -69,17 +75,26 @@ export default function StrengthScreen() {
 
         <View style={styles.strengthMapGrid}>
           {[
-            { name: 'Chest', score: 0.35, label: 'Beginner (19)' },
-            { name: 'Triceps', score: 0.4, label: 'Beginner (20)' },
-            { name: 'Back', score: 0.55, label: 'Novice (30)' },
-            { name: 'Biceps', score: 0.3, label: 'Beginner (15)' },
-          ].map((row) => (
+            { name: 'Chest', key: 'chest' },
+            { name: 'Triceps', key: 'triceps' },
+            { name: 'Back', key: 'back' },
+            { name: 'Biceps', key: 'biceps' },
+            { name: 'Shoulders', key: 'shoulders' },
+            { name: 'Legs', key: 'legs' },
+            { name: 'Stamina', key: 'stamina' },
+          ].map((row) => {
+            const score =
+              row.key === 'stamina' ? metrics.stamina.score : metrics.groups[row.key].score;
+            const label =
+              row.key === 'stamina' ? metrics.stamina.label : metrics.groups[row.key].label;
+            return (
             <View key={row.name} style={styles.mapItem}>
               <ThemedText type="defaultSemiBold">{row.name}</ThemedText>
-              <ProgressBar value={row.score} />
-              <ThemedText style={styles.mapValue}>{row.label}</ThemedText>
+              <ProgressBar value={score / 100} />
+              <ThemedText style={styles.mapValue}>{label}</ThemedText>
             </View>
-          ))}
+            );
+          })}
         </View>
       </GlassCard>
     </Screen>

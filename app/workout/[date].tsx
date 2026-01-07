@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import type { Workset } from '@/core/models';
@@ -9,6 +9,7 @@ import { formatDateDisplay } from '@/core/date';
 import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
+import { ConfirmModal } from '@/ui/ConfirmModal';
 
 type GroupedWorksets = Record<string, Record<string, Workset[]>>;
 
@@ -20,6 +21,7 @@ export default function WorkoutDetailScreen() {
   const deleteWorkoutLog = useAppStore((state) => state.deleteWorkoutLog);
   const settings = useAppStore((state) => state.data.settings);
   const user = useCurrentUser();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const date = typeof params.date === 'string' ? params.date : '';
 
@@ -42,17 +44,7 @@ export default function WorkoutDetailScreen() {
 
   const handleDelete = () => {
     if (!date) return;
-    Alert.alert('Delete workout?', 'This will remove the workout log.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteWorkoutLog(date);
-          router.replace({ pathname: '/(tabs)/workouts' });
-        },
-      },
-    ]);
+    setConfirmDelete(true);
   };
 
   if (!hydrated || loading) {
@@ -79,7 +71,7 @@ export default function WorkoutDetailScreen() {
     >
       <View style={styles.topRow}>
         <Pressable style={styles.backButton} onPress={() => router.back()}>
-          <ThemedText style={styles.backButtonText}>? Back</ThemedText>
+          <ThemedText style={styles.backButtonText}>Back</ThemedText>
         </Pressable>
       </View>
 
@@ -135,6 +127,18 @@ export default function WorkoutDetailScreen() {
           </Pressable>
         </View>
       </GlassCard>
+      <ConfirmModal
+        visible={confirmDelete}
+        title="Delete workout?"
+        message="This will remove the workout log."
+        confirmText="Delete"
+        onConfirm={async () => {
+          await deleteWorkoutLog(date);
+          setConfirmDelete(false);
+          router.replace({ pathname: '/(tabs)/workouts' });
+        }}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </Screen>
   );
 }

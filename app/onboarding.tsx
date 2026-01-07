@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import { ThemedText } from '@/components/themed-text';
 import { sanitizeText, toNumberSafe } from '@/core/validation';
@@ -9,21 +10,35 @@ import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+
+type Units = 'imperial' | 'metric';
+type GoalMode = 'lose' | 'gain';
+type Gender = 'male' | 'female' | 'other';
+
+type Step = 0 | 1 | 2;
 
 export default function OnboardingScreen() {
   const router = useRouter();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const createUser = useAppStore((state) => state.createUser);
+  const updateSettings = useAppStore((state) => state.updateSettings);
   const userCount = useAppStore((state) => Object.keys(state.data.users || {}).length);
 
-  const [name, setName] = useState('');
+  const [step, setStep] = useState<Step>(0);
+  const [message, setMessage] = useState('');
+
+  const [displayName, setDisplayName] = useState('');
+  const [gender, setGender] = useState<Gender>('male');
   const [age, setAge] = useState('');
+
+  const [goalMode, setGoalMode] = useState<GoalMode>('lose');
+  const [units, setUnits] = useState<Units>('imperial');
   const [heightFeet, setHeightFeet] = useState('');
   const [heightInches, setHeightInches] = useState('');
-  const [startWeight, setStartWeight] = useState('');
-  const [goalWeight, setGoalWeight] = useState('');
-  const [message, setMessage] = useState('');
+  const [heightCm, setHeightCm] = useState('');
+  const [currentWeight, setCurrentWeight] = useState('');
 
   useEffect(() => {
     if (!hydrated || loading) return;
@@ -32,38 +47,81 @@ export default function OnboardingScreen() {
     }
   }, [hydrated, loading, userCount, router]);
 
-  const handleCreate = async () => {
-    setMessage('');
-    const cleanName = sanitizeText(name, 50);
-    const parsedAge = toNumberSafe(age, { min: 5, max: 120, allowZero: false });
-    const parsedFeet = toNumberSafe(heightFeet, { min: 2, max: 9, allowZero: false });
-    const parsedInches = toNumberSafe(heightInches, { min: 0, max: 11, allowZero: true });
-    const parsedStart = toNumberSafe(startWeight, { min: 1, max: 2000, allowZero: false });
-    const parsedGoal = toNumberSafe(goalWeight, { min: 1, max: 2000, allowZero: false });
+  const weightLabel = units === 'metric' ? 'kg' : 'lbs';
+  const heightLabel = units === 'metric' ? 'cm' : 'ft / in';
 
+  const handleAuthContinue = () => {
+    setMessage('');
+    setStep(1);
+  };
+
+  const handleBasicsNext = () => {
+    setMessage('');
+    const cleanName = sanitizeText(displayName, 50);
+    const parsedAge = toNumberSafe(age, { min: 5, max: 120, allowZero: false });
     if (!cleanName) {
-      setMessage('Name is required.');
+      setMessage('Display name is required.');
       return;
     }
     if (parsedAge === null) {
       setMessage('Enter a valid age.');
       return;
     }
-    if (parsedFeet === null || parsedInches === null) {
-      setMessage('Enter a valid height.');
+    setStep(2);
+  };
+
+  const handleCreate = async () => {
+    setMessage('');
+    const cleanName = sanitizeText(displayName, 50);
+    const parsedAge = toNumberSafe(age, { min: 5, max: 120, allowZero: false });
+    const parsedWeight = toNumberSafe(currentWeight, { min: 1, max: 2000, allowZero: false });
+
+    if (!cleanName) {
+      setMessage('Display name is required.');
       return;
     }
-    if (parsedStart === null || parsedGoal === null) {
-      setMessage('Enter valid start and goal weights.');
+    if (parsedAge === null) {
+      setMessage('Enter a valid age.');
+      return;
+    }
+    if (parsedWeight === null) {
+      setMessage('Enter a valid current weight.');
       return;
     }
 
+    let parsedFeet: number | null = null;
+    let parsedInches: number | null = null;
+
+    if (units === 'metric') {
+      const parsedCm = toNumberSafe(heightCm, { min: 80, max: 250, allowZero: false });
+      if (parsedCm === null) {
+        setMessage('Enter a valid height in cm.');
+        return;
+      }
+      const totalInches = parsedCm / 2.54;
+      parsedFeet = Math.floor(totalInches / 12);
+      parsedInches = Math.round(totalInches - parsedFeet * 12);
+    } else {
+      parsedFeet = toNumberSafe(heightFeet, { min: 2, max: 9, allowZero: false });
+      parsedInches = toNumberSafe(heightInches, { min: 0, max: 11, allowZero: true });
+      if (parsedFeet === null || parsedInches === null) {
+        setMessage('Enter a valid height.');
+        return;
+      }
+    }
+
+    await updateSettings({
+      units,
+      measurementUnit: units === 'metric' ? 'cm' : 'in',
+    });
     await createUser(cleanName, {
       age: parsedAge,
+      gender,
+      goalMode,
+      units,
       heightFeet: parsedFeet,
       heightInches: parsedInches,
-      startWeight: parsedStart,
-      goalWeight: parsedGoal,
+      startWeight: parsedWeight,
     });
     router.replace({ pathname: '/(tabs)/workouts' });
   };
@@ -79,60 +137,127 @@ export default function OnboardingScreen() {
   return (
     <Screen currentUserName={null} scroll>
       <GlassCard variant="elevated">
-        <ThemedText type="title">Welcome to AlphaForm</ThemedText>
-        <ThemedText type="subtitle">Create your profile</ThemedText>
+        <ThemedText type="title">Create your account</ThemedText>
+        <ThemedText type="subtitle">Start your AlphaForm profile</ThemedText>
 
-        <TextInput
-          style={styles.input}
-          value={name}
-          onChangeText={setName}
-          placeholder="Name"
-          placeholderTextColor={theme.colors.mutedText}
-        />
-        <TextInput
-          style={styles.input}
-          value={age}
-          onChangeText={setAge}
-          placeholder="Age"
-          placeholderTextColor={theme.colors.mutedText}
-          keyboardType="numeric"
-        />
-        <View style={styles.row}>
-          <TextInput
-            style={[styles.input, styles.halfInput]}
-            value={heightFeet}
-            onChangeText={setHeightFeet}
-            placeholder="Height (ft)"
-            placeholderTextColor={theme.colors.mutedText}
-            keyboardType="numeric"
-          />
-          <TextInput
-            style={[styles.input, styles.halfInput]}
-            value={heightInches}
-            onChangeText={setHeightInches}
-            placeholder="Height (in)"
-            placeholderTextColor={theme.colors.mutedText}
-            keyboardType="numeric"
-          />
-        </View>
-        <TextInput
-          style={styles.input}
-          value={startWeight}
-          onChangeText={setStartWeight}
-          placeholder="Start weight"
-          placeholderTextColor={theme.colors.mutedText}
-          keyboardType="numeric"
-        />
-        <TextInput
-          style={styles.input}
-          value={goalWeight}
-          onChangeText={setGoalWeight}
-          placeholder="Goal weight"
-          placeholderTextColor={theme.colors.mutedText}
-          keyboardType="numeric"
-        />
+        {step === 0 ? (
+          <View style={styles.section}>
+            <Pressable style={styles.authButton} onPress={handleAuthContinue}>
+              <Ionicons name="logo-apple" size={18} color={theme.colors.text} />
+              <ThemedText style={styles.authText}>Continue with Apple</ThemedText>
+            </Pressable>
+            <Pressable style={styles.authButton} onPress={handleAuthContinue}>
+              <Ionicons name="logo-google" size={18} color={theme.colors.text} />
+              <ThemedText style={styles.authText}>Continue with Google</ThemedText>
+            </Pressable>
+            <Pressable style={styles.authButton} onPress={handleAuthContinue}>
+              <Ionicons name="mail-outline" size={18} color={theme.colors.text} />
+              <ThemedText style={styles.authText}>Continue with Email</ThemedText>
+            </Pressable>
+          </View>
+        ) : null}
 
-        <PrimaryButton title="Create Profile" onPress={handleCreate} />
+        {step === 1 ? (
+          <View style={styles.section}>
+            <ThemedText style={styles.sectionTitle}>Basics</ThemedText>
+            <TextInput
+              style={styles.input}
+              value={displayName}
+              onChangeText={setDisplayName}
+              placeholder="Display name"
+              placeholderTextColor={theme.colors.mutedText}
+            />
+            <SegmentedControl
+              value={gender}
+              options={[
+                { label: 'Male', value: 'male' },
+                { label: 'Female', value: 'female' },
+                { label: 'Other', value: 'other' },
+              ]}
+              onChange={setGender}
+            />
+            <TextInput
+              style={styles.input}
+              value={age}
+              onChangeText={setAge}
+              placeholder="Age"
+              placeholderTextColor={theme.colors.mutedText}
+              keyboardType="numeric"
+            />
+            <View style={styles.buttonRow}>
+              <Pressable style={styles.secondaryButton} onPress={() => setStep(0)}>
+                <ThemedText style={styles.secondaryButtonText}>Back</ThemedText>
+              </Pressable>
+              <PrimaryButton title="Next" onPress={handleBasicsNext} />
+            </View>
+          </View>
+        ) : null}
+
+        {step === 2 ? (
+          <View style={styles.section}>
+            <ThemedText style={styles.sectionTitle}>Your goals</ThemedText>
+            <SegmentedControl
+              value={goalMode}
+              options={[
+                { label: 'Lose weight', value: 'lose' },
+                { label: 'Gain weight', value: 'gain' },
+              ]}
+              onChange={setGoalMode}
+            />
+            <SegmentedControl
+              value={units}
+              options={[
+                { label: 'Imperial', value: 'imperial' },
+                { label: 'Metric', value: 'metric' },
+              ]}
+              onChange={setUnits}
+            />
+            {units === 'metric' ? (
+              <TextInput
+                style={styles.input}
+                value={heightCm}
+                onChangeText={setHeightCm}
+                placeholder={`Height (${heightLabel})`}
+                placeholderTextColor={theme.colors.mutedText}
+                keyboardType="numeric"
+              />
+            ) : (
+              <View style={styles.row}>
+                <TextInput
+                  style={[styles.input, styles.halfInput]}
+                  value={heightFeet}
+                  onChangeText={setHeightFeet}
+                  placeholder="Height (ft)"
+                  placeholderTextColor={theme.colors.mutedText}
+                  keyboardType="numeric"
+                />
+                <TextInput
+                  style={[styles.input, styles.halfInput]}
+                  value={heightInches}
+                  onChangeText={setHeightInches}
+                  placeholder="Height (in)"
+                  placeholderTextColor={theme.colors.mutedText}
+                  keyboardType="numeric"
+                />
+              </View>
+            )}
+            <TextInput
+              style={styles.input}
+              value={currentWeight}
+              onChangeText={setCurrentWeight}
+              placeholder={`Current weight (${weightLabel})`}
+              placeholderTextColor={theme.colors.mutedText}
+              keyboardType="numeric"
+            />
+            <View style={styles.buttonRow}>
+              <Pressable style={styles.secondaryButton} onPress={() => setStep(1)}>
+                <ThemedText style={styles.secondaryButtonText}>Back</ThemedText>
+              </Pressable>
+              <PrimaryButton title="Create account" onPress={handleCreate} />
+            </View>
+          </View>
+        ) : null}
+
         {message ? <ThemedText style={styles.messageText}>{message}</ThemedText> : null}
       </GlassCard>
     </Screen>
@@ -140,6 +265,15 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
+  section: {
+    gap: theme.spacing.md,
+    marginTop: theme.spacing.sm,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontFamily: 'Outfit-SemiBold',
+    color: theme.colors.text,
+  },
   input: {
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
@@ -157,5 +291,41 @@ const styles = StyleSheet.create({
   },
   messageText: {
     color: theme.colors.accentTeal,
+    marginTop: theme.spacing.sm,
+  },
+  authButton: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 999,
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.lg,
+    backgroundColor: 'rgba(12, 18, 40, 0.75)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+  },
+  authText: {
+    fontSize: 14,
+    fontFamily: 'Outfit-Medium',
+    color: theme.colors.text,
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 999,
+    paddingVertical: theme.spacing.xs + 4,
+    paddingHorizontal: theme.spacing.lg,
+    backgroundColor: 'rgba(12, 18, 40, 0.7)',
+  },
+  secondaryButtonText: {
+    fontSize: 13,
+    fontFamily: 'Outfit-Medium',
+    color: theme.colors.text,
   },
 });
