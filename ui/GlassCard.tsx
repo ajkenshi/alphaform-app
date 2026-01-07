@@ -1,7 +1,6 @@
 import { ReactNode } from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
-
 import { theme } from '@/ui/theme';
 
 type GlassCardVariant = 'default' | 'elevated';
@@ -24,18 +23,22 @@ export function GlassCard({ children, style, variant = 'default' }: GlassCardPro
 
 const styles = StyleSheet.create({
   shell: {
-    borderRadius: theme.radii.md,
+    borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.glass,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: theme.colors.glassStrong,
   },
   elevated: {
-    ...theme.shadow.soft,
+    shadowColor: '#000000',
+    shadowOpacity: 0.38,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: theme.colors.glass,
+    backgroundColor: theme.colors.glassStrong,
   },
   content: {
     padding: theme.spacing.lg,

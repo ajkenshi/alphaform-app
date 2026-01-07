@@ -41,7 +41,6 @@ const styles = StyleSheet.create({
   shell: {
     borderRadius: theme.radii.md,
     overflow: 'hidden',
-    ...theme.shadow.glow,
   },
   gradient: {
     paddingVertical: theme.spacing.md,

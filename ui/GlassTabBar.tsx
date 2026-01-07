@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useRef } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -25,9 +25,16 @@ const TAB_CONFIG: Record<string, TabConfig> = {
 const ORDER = ['workouts', 'measurements', 'dashboard', 'progress', 'strength'] as const;
 const CENTER_ROUTE = 'dashboard';
 
-export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function GlassTabBar({ state, descriptors: _descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, theme.spacing.md);
+  const bubbleSize = 74;
+  const radius = bubbleSize / 2;
+  const seat = 41;
+  const bubbleBottom = radius - seat;
+  const cutoutSize = bubbleSize + 12;
+  const notchVisibleHeight = 75;
+  const cutoutOffset = cutoutSize - notchVisibleHeight;
   const focusedRouteName = state.routes[state.index]?.name;
   const orderedRoutes = ORDER.map((name) => state.routes.find((route) => route.name === name)).filter(
     Boolean,
@@ -42,40 +49,82 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
 
   return (
     <View pointerEvents="box-none" style={styles.root}>
-      <View style={[styles.shell, { marginBottom: bottomInset }]}>
-        <BlurView intensity={24} tint="dark" style={StyleSheet.absoluteFill} />
-        <View style={styles.overlay} />
-        <View style={styles.row}>
-          {leftRoutes.map((route) => (
-            <TabItem
-              key={route.key}
-              route={route}
-              focused={route.name === focusedRouteName}
-              onPress={() => navigateToRoute(route, focusedRouteName, navigation)}
-              onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-            />
-          ))}
-          <View style={styles.centerSpacer} />
-          {rightRoutes.map((route) => (
-            <TabItem
-              key={route.key}
-              route={route}
-              focused={route.name === focusedRouteName}
-              onPress={() => navigateToRoute(route, focusedRouteName, navigation)}
-              onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-            />
-          ))}
+      <View style={[styles.barWrap, { marginBottom: bottomInset }]}>
+        <View style={styles.shell}>
+          <BlurView intensity={24} tint="dark" style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            colors={['rgba(16, 22, 50, 0.9)', 'rgba(9, 12, 28, 0.92)']}
+            start={{ x: 0.2, y: 0 }}
+            end={{ x: 0.8, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.overlay} />
+          <View style={styles.row}>
+            {leftRoutes.map((route) => (
+              <TabItem
+                key={route.key}
+                route={route}
+                focused={route.name === focusedRouteName}
+                onPress={() => navigateToRoute(route, focusedRouteName, navigation)}
+                onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+              />
+            ))}
+            <View style={[styles.centerSpacer, { width: bubbleSize + 12 }]} />
+            {rightRoutes.map((route) => (
+              <TabItem
+                key={route.key}
+                route={route}
+                focused={route.name === focusedRouteName}
+                onPress={() => navigateToRoute(route, focusedRouteName, navigation)}
+                onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+              />
+            ))}
+          </View>
+          <View
+            pointerEvents="none"
+            style={[
+              styles.notchClip,
+              {
+                width: cutoutSize,
+                height: notchVisibleHeight,
+                top: -3,
+                transform: [{ translateX: -cutoutSize / 2 }],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.cutoutCircle,
+                {
+                  width: cutoutSize,
+                  height: cutoutSize,
+                  top: -cutoutOffset,
+                  borderRadius: cutoutSize / 2,
+                },
+              ]}
+            >
+              <View style={[styles.cutoutFill, { borderRadius: cutoutSize / 2 }]} />
+              <View style={[styles.cutoutStroke, { borderRadius: cutoutSize / 2 }]} />
+            </View>
+          </View>
         </View>
-        <View pointerEvents="none" style={styles.notchMask} />
-        <View pointerEvents="none" style={styles.notchBorder} />
+        {centerRoute ? (
+          <CenterBubbleItem
+            route={centerRoute}
+            focused={centerRoute.name === focusedRouteName}
+            onPress={() => navigateToRoute(centerRoute, focusedRouteName, navigation)}
+            style={[
+              styles.centerBubble,
+              {
+                width: bubbleSize,
+                height: bubbleSize,
+                marginLeft: -radius,
+                bottom: bubbleBottom,
+              },
+            ]}
+          />
+        ) : null}
       </View>
-      {centerRoute ? (
-        <CenterBubbleItem
-          route={centerRoute}
-          focused={centerRoute.name === focusedRouteName}
-          onPress={() => navigateToRoute(centerRoute, focusedRouteName, navigation)}
-        />
-      ) : null}
     </View>
   );
 }
@@ -133,16 +182,17 @@ type CenterBubbleItemProps = {
   route: (typeof ORDER)[number] extends never ? never : (typeof ORDER)[number] extends string ? any : never;
   focused: boolean;
   onPress: () => void;
+  style?: object;
 };
 
-function CenterBubbleItem({ route, focused, onPress }: CenterBubbleItemProps) {
+function CenterBubbleItem({ route, focused, onPress, style }: CenterBubbleItemProps) {
   const config = TAB_CONFIG[route.name];
   const label = config?.label ?? route.name;
   const icon = config?.icon ?? 'ellipse-outline';
 
   return (
-    <Pressable onPress={onPress} style={styles.centerBubble}>
-      <View style={[styles.centerCircleWrap, focused ? styles.centerCircleFocused : null]}>
+    <Pressable onPress={onPress} style={[styles.centerBubble, style]}>
+      <View style={styles.centerCircleWrap}>
         <LinearGradient
           colors={[theme.colors.accentBlue, theme.colors.accentTeal]}
           start={{ x: 0, y: 0 }}
@@ -180,22 +230,30 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: theme.spacing.lg,
   },
+  barWrap: {
+    position: 'relative',
+  },
   shell: {
     borderRadius: 999,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: theme.colors.border,
     backgroundColor: theme.colors.glass,
+    shadowColor: '#000000',
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: theme.colors.glass,
+    backgroundColor: 'rgba(9, 12, 28, 0.18)',
   },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: theme.spacing.xs,
-    paddingVertical: theme.spacing.sm + 2,
+    paddingVertical: theme.spacing.xs - 1,
     alignItems: 'center',
     zIndex: 2,
   },
@@ -208,7 +266,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: theme.spacing.xs,
-    paddingVertical: theme.spacing.xs + 2,
+    paddingVertical: theme.spacing.xs - 2,
     paddingHorizontal: theme.spacing.xs,
     borderRadius: 999,
   },
@@ -218,53 +276,40 @@ const styles = StyleSheet.create({
   activeCapsule: {
     ...StyleSheet.absoluteFillObject,
     borderRadius: 999,
-    opacity: 0.9,
+    opacity: 0.92,
   },
-  notchMask: {
+  notchClip: {
     position: 'absolute',
-    top: 0,
     left: '50%',
-    marginLeft: -49,
-    width: 98,
-    height: 28,
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
     borderRadius: 999,
+    zIndex: 20,
+  },
+  cutoutCircle: {
+    position: 'absolute',
+    left: 0,
+  },
+  cutoutFill: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: theme.colors.background,
-    zIndex: 3,
   },
-  notchBorder: {
-    position: 'absolute',
-    top: 0,
-    left: '50%',
-    marginLeft: -49,
-    width: 98,
-    height: 28,
-    borderRadius: 999,
+  cutoutStroke: {
+    ...StyleSheet.absoluteFillObject,
     borderWidth: 1,
-    borderColor: 'rgba(90, 118, 255, 0.25)',
-    zIndex: 3,
+    borderColor: theme.colors.border,
+    opacity: 0.6,
   },
   centerBubble: {
     position: 'absolute',
     left: '50%',
-    top: -18,
-    marginLeft: -36,
-    zIndex: 2,
+    zIndex: 10,
   },
   centerCircleWrap: {
-    width: 72,
-    height: 72,
+    flex: 1,
     borderRadius: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#4b8cff',
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 10,
-  },
-  centerCircleFocused: {
-    shadowOpacity: 0.55,
-    shadowRadius: 20,
   },
   centerCircle: {
     ...StyleSheet.absoluteFillObject,

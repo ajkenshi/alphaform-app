@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import type { Workset } from '@/core/models';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { formatDateDisplay } from '@/core/date';
 import { theme } from '@/ui/theme';
+import { Screen } from '@/ui/Screen';
+import { GlassCard } from '@/ui/GlassCard';
 
 type GroupedWorksets = Record<string, Record<string, Workset[]>>;
 
@@ -56,39 +57,58 @@ export default function WorkoutDetailScreen() {
 
   if (!hydrated || loading) {
     return (
-      <ThemedView style={styles.container}>
+      <Screen currentUserName={user?.name} scroll={false}>
         <ThemedText type="subtitle">Loading workout...</ThemedText>
-      </ThemedView>
+      </Screen>
     );
   }
 
   if (!log) {
     return (
-      <ThemedView style={styles.container}>
+      <Screen currentUserName={user?.name} scroll={false}>
         <ThemedText type="subtitle">Workout not found.</ThemedText>
-      </ThemedView>
+      </Screen>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <ThemedText type="title">{log.name || 'Workout'}</ThemedText>
-      <ThemedText type="subtitle">{formatDateDisplay(log.date, settings)}</ThemedText>
-      <ThemedText>
-        Body weight:{' '}
-        {typeof log.bodyWeight === 'number'
-          ? formatWeight(log.bodyWeight, settings)
-          : '-'}
-      </ThemedText>
+    <Screen
+      currentUserName={user?.name}
+      onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
+      scroll
+    >
+      <View style={styles.topRow}>
+        <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <ThemedText style={styles.backButtonText}>? Back</ThemedText>
+        </Pressable>
+      </View>
 
-      <View style={styles.section}>
+      <GlassCard variant="elevated">
+        <View style={styles.headerRow}>
+          <View>
+            <ThemedText type="title">{log.name || 'Workout'}</ThemedText>
+            <ThemedText style={styles.mutedText}>{formatDateDisplay(log.date, settings)}</ThemedText>
+          </View>
+          <View style={styles.sessionBadge}>
+            <ThemedText style={styles.badgeText}>Session</ThemedText>
+          </View>
+        </View>
+        <ThemedText style={styles.mutedText}>
+          Body weight:{' '}
+          {typeof log.bodyWeight === 'number'
+            ? formatWeight(log.bodyWeight, settings)
+            : '-'}
+        </ThemedText>
+      </GlassCard>
+
+      <GlassCard>
         <ThemedText type="subtitle">Worksets</ThemedText>
         {Object.entries(grouped).map(([group, exercises]) => (
-          <View key={group} style={styles.card}>
+          <View key={group} style={styles.groupCard}>
             <ThemedText type="defaultSemiBold">{formatLabel(group)}</ThemedText>
             {Object.entries(exercises).map(([exerciseId, sets]) => (
               <View key={exerciseId} style={styles.exerciseBlock}>
-                <ThemedText>{sets[0]?.exercise || exerciseId}</ThemedText>
+                <ThemedText style={styles.mutedText}>{sets[0]?.exercise || exerciseId}</ThemedText>
                 {sets.map((set, index) => (
                   <ThemedText key={`${exerciseId}-${index}`} style={styles.setLine}>
                     {set.type === 'cardio'
@@ -100,19 +120,22 @@ export default function WorkoutDetailScreen() {
             ))}
           </View>
         ))}
-      </View>
+      </GlassCard>
 
-      <View style={styles.section}>
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => router.push({ pathname: '/workout/edit', params: { date } })}>
-          <ThemedText style={styles.secondaryButtonText}>Edit Workout</ThemedText>
-        </Pressable>
-        <Pressable style={styles.dangerButton} onPress={handleDelete}>
-          <ThemedText style={styles.dangerText}>Delete Workout</ThemedText>
-        </Pressable>
-      </View>
-    </ScrollView>
+      <GlassCard>
+        <View style={styles.actionRow}>
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => router.push({ pathname: '/workout/edit', params: { date } })}
+          >
+            <ThemedText style={styles.secondaryButtonText}>Edit Workout</ThemedText>
+          </Pressable>
+          <Pressable style={styles.dangerButton} onPress={handleDelete}>
+            <ThemedText style={styles.dangerText}>Delete Workout</ThemedText>
+          </Pressable>
+        </View>
+      </GlassCard>
+    </Screen>
   );
 }
 
@@ -138,20 +161,53 @@ function formatDistance(value: number, settings: { units: string }): string {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: theme.spacing.lg,
-    gap: theme.spacing.md,
+  topRow: {
+    alignItems: 'flex-end',
+    marginBottom: theme.spacing.sm,
   },
-  section: {
-    marginTop: theme.spacing.md,
-    gap: theme.spacing.sm,
-  },
-  card: {
+  backButton: {
     borderWidth: 1,
     borderColor: theme.colors.border,
+    borderRadius: 999,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
+    backgroundColor: 'rgba(8, 12, 30, 0.6)',
+  },
+  backButtonText: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: theme.spacing.md,
+  },
+  sessionBadge: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 999,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 1,
+    backgroundColor: 'rgba(20, 27, 60, 0.9)',
+  },
+  badgeText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  actionRow: {
+    gap: theme.spacing.sm,
+  },
+  groupCard: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: theme.radii.sm,
     padding: theme.spacing.md,
     gap: theme.spacing.sm,
+    backgroundColor: 'rgba(8, 12, 30, 0.6)',
   },
   exerciseBlock: {
     gap: theme.spacing.xs,
@@ -161,22 +217,28 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(124, 255, 196, 0.35)',
     paddingVertical: theme.spacing.sm + 2,
     borderRadius: theme.radii.sm,
     alignItems: 'center',
+    backgroundColor: 'rgba(10, 14, 35, 0.65)',
   },
   secondaryButtonText: {
-    color: theme.colors.accentBlue,
+    color: theme.colors.accentTeal,
+    fontFamily: 'Outfit-Medium',
   },
   dangerButton: {
     borderWidth: 1,
-    borderColor: theme.colors.danger,
+    borderColor: 'rgba(255, 75, 106, 0.6)',
     paddingVertical: theme.spacing.sm + 2,
     borderRadius: theme.radii.sm,
     alignItems: 'center',
+    backgroundColor: 'rgba(255, 75, 106, 0.12)',
   },
   dangerText: {
     color: theme.colors.danger,
+  },
+  mutedText: {
+    color: theme.colors.mutedText,
   },
 });

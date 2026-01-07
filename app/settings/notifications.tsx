@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
 import type { NotificationTriggerInput } from 'expo-notifications';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { useAppStore } from '@/state/useAppStore';
+import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { theme } from '@/ui/theme';
+import { Screen } from '@/ui/Screen';
+import { GlassCard } from '@/ui/GlassCard';
+import { PrimaryButton } from '@/ui/PrimaryButton';
 
 type PermissionState = 'granted' | 'denied' | 'undetermined';
 
@@ -15,6 +17,7 @@ const DEFAULT_TIME = '18:00';
 export default function NotificationsScreen() {
   const reminders = useAppStore((state) => state.data.settings.reminders);
   const updateSettings = useAppStore((state) => state.updateSettings);
+  const user = useCurrentUser();
 
   const [permission, setPermission] = useState<PermissionState>('undetermined');
   const [time, setTime] = useState(reminders?.time || DEFAULT_TIME);
@@ -144,11 +147,11 @@ export default function NotificationsScreen() {
         : 'Not determined';
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <Screen currentUserName={user?.name} scroll>
       <ThemedText type="title">Notifications</ThemedText>
-      <ThemedText>Manage your daily workout reminder.</ThemedText>
+      <ThemedText style={styles.mutedText}>Manage your daily workout reminder.</ThemedText>
 
-      <ThemedView style={styles.card}>
+      <GlassCard>
         <ThemedText type="subtitle">Permission</ThemedText>
         <ThemedText>
           {isExpoGo ? 'Unavailable in Expo Go (use a dev build).' : `Current status: ${statusLabel}`}
@@ -159,29 +162,27 @@ export default function NotificationsScreen() {
           disabled={isExpoGo}>
           <ThemedText style={styles.secondaryButtonText}>Request Permission</ThemedText>
         </Pressable>
-      </ThemedView>
+      </GlassCard>
 
-      <ThemedView style={styles.card}>
+      <GlassCard>
         <ThemedText type="subtitle">Daily Reminder</ThemedText>
         <ThemedText>Time (HH:MM)</ThemedText>
         <TextInput
           value={time}
           onChangeText={setTime}
           placeholder={DEFAULT_TIME}
+          placeholderTextColor={theme.colors.mutedText}
           style={[styles.input, !isValidTime && styles.inputError]}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="numeric"
         />
         <View style={styles.row}>
-          <Pressable
-            style={styles.primaryButton}
+          <PrimaryButton
+            title={isEnabled ? 'Update Reminder' : 'Enable Reminder'}
             onPress={() => void scheduleReminder(time)}
             disabled={busy || !isValidTime || isExpoGo}>
-            <ThemedText style={styles.primaryButtonText}>
-              {isEnabled ? 'Update Reminder' : 'Enable Reminder'}
-            </ThemedText>
-          </Pressable>
+          </PrimaryButton>
           <Pressable
             style={styles.secondaryButton}
             onPress={() => void disableReminder()}
@@ -189,8 +190,8 @@ export default function NotificationsScreen() {
             <ThemedText style={styles.secondaryButtonText}>Disable</ThemedText>
           </Pressable>
         </View>
-      </ThemedView>
-    </ScrollView>
+      </GlassCard>
+    </Screen>
   );
 }
 
@@ -211,20 +212,15 @@ async function getNotificationsModule() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: theme.spacing.lg,
-    gap: theme.spacing.md,
-  },
-  card: {
-    gap: theme.spacing.md,
-    padding: theme.spacing.lg,
-    borderRadius: theme.radii.md,
+  mutedText: {
+    color: theme.colors.mutedText,
   },
   input: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     borderRadius: theme.radii.sm,
     padding: theme.spacing.md,
+    backgroundColor: 'rgba(10, 14, 35, 0.7)',
     color: theme.colors.text,
   },
   inputError: {
@@ -235,25 +231,17 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: theme.spacing.sm,
   },
-  primaryButton: {
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.accentBlue,
-    paddingVertical: theme.spacing.md,
-    paddingHorizontal: theme.spacing.lg,
-    alignItems: 'center',
-  },
-  primaryButtonText: {
-    color: theme.colors.textOnAccent,
-  },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(124, 255, 196, 0.35)',
     paddingVertical: theme.spacing.sm + 2,
     paddingHorizontal: theme.spacing.lg,
     borderRadius: theme.radii.sm,
     alignItems: 'center',
+    backgroundColor: 'rgba(10, 14, 35, 0.65)',
   },
   secondaryButtonText: {
-    color: theme.colors.accentBlue,
+    color: theme.colors.accentTeal,
+    fontFamily: 'Outfit-Medium',
   },
 });

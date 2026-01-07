@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import type { MeasurementLog } from '@/core/models';
 import { sortByDateDesc, todayISO } from '@/core/date';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { theme } from '@/ui/theme';
+import { Screen } from '@/ui/Screen';
+import { GlassCard } from '@/ui/GlassCard';
+import { Pill } from '@/ui/Pill';
+import { PickerSheet } from '@/ui/PickerSheet';
 
 type RangeKey = '7' | '30' | '90';
 
@@ -18,6 +21,19 @@ export default function MeasurementHistoryScreen() {
   const settings = useAppStore((state) => state.data.settings);
   const user = useCurrentUser();
   const [range, setRange] = useState<RangeKey>('30');
+  const [pickerVisible, setPickerVisible] = useState(false);
+
+  const rangeOptions = useMemo(
+    () => [
+      { label: 'Last 7 days', value: '7' },
+      { label: 'Last 30 days', value: '30' },
+      { label: 'Last 90 days', value: '90' },
+    ],
+    [],
+  );
+
+  const selectedRangeLabel =
+    rangeOptions.find((option) => option.value === range)?.label ?? 'Last 30 days';
 
   const entries = useMemo(() => {
     if (!user?.measurementLogs) return [];
@@ -30,7 +46,7 @@ export default function MeasurementHistoryScreen() {
     if (entries.length < 2) return null;
     const latest = entries[0];
     const previous = entries[1];
-    const keys: Array<keyof MeasurementLog> = ['weight', 'waist', 'chest'];
+    const keys: (keyof MeasurementLog)[] = ['weight', 'waist', 'chest'];
     for (const key of keys) {
       const latestVal = latest[key];
       const prevVal = previous[key];
@@ -43,59 +59,74 @@ export default function MeasurementHistoryScreen() {
 
   if (!hydrated || loading) {
     return (
-      <ThemedView style={styles.container}>
+      <Screen currentUserName={user?.name} scroll={false}>
         <ThemedText type="subtitle">Loading history...</ThemedText>
-      </ThemedView>
+      </Screen>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <Screen
+      currentUserName={user?.name}
+      onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
+      onNewPress={() => router.push('/measurements/new' as const)}
+      scroll
+    >
       <ThemedText type="title">Measurement History</ThemedText>
       <ThemedText type="subtitle">{user ? user.name : 'No user selected'}</ThemedText>
 
-      <View style={styles.chipRow}>
-        {(['7', '30', '90'] as RangeKey[]).map((key) => (
-          <Pressable
-            key={key}
-            onPress={() => setRange(key)}
-            style={[styles.chip, range === key ? styles.chipActive : null]}>
-            <ThemedText>Last {key} days</ThemedText>
-          </Pressable>
-        ))}
-      </View>
+      <Pressable style={styles.rangeSelectButton} onPress={() => setPickerVisible(true)}>
+        <Pill variant="outline" style={styles.rangePill}>
+          <ThemedText style={styles.rangeText}>{selectedRangeLabel}</ThemedText>
+        </Pill>
+      </Pressable>
 
-      {trend ? (
-        <View style={styles.card}>
-          <ThemedText type="defaultSemiBold">Trend</ThemedText>
+      <GlassCard>
+        <ThemedText type="defaultSemiBold">Trend</ThemedText>
+        {trend ? (
           <ThemedText>
             {formatKey(trend.key)}: {formatValue(trend.latest, trend.key, settings)} (
             {formatDelta(trend.delta, trend.key, settings)})
           </ThemedText>
-        </View>
-      ) : (
-        <ThemedText>No trend available yet.</ThemedText>
-      )}
+        ) : (
+          <ThemedText style={styles.mutedText}>No trend available yet.</ThemedText>
+        )}
+      </GlassCard>
 
-      <View style={styles.section}>
+      <GlassCard>
         <ThemedText type="subtitle">Entries</ThemedText>
         {entries.length === 0 ? (
-          <ThemedText>No entries in this range.</ThemedText>
+          <ThemedText style={styles.mutedText}>No entries in this range.</ThemedText>
         ) : (
           entries.map((entry) => (
             <Pressable
               key={entry.date}
-              style={styles.card}
-              onPress={() => router.push({ pathname: '/measurements/new', params: { date: entry.date } })}>
+              style={styles.entryCard}
+              onPress={() =>
+                router.push({ pathname: '/measurements/new', params: { date: entry.date } })
+              }
+            >
               <ThemedText type="defaultSemiBold">{entry.date}</ThemedText>
-              <ThemedText numberOfLines={2}>
+              <ThemedText numberOfLines={2} style={styles.mutedText}>
                 {formatSummary(entry, settings)}
               </ThemedText>
             </Pressable>
           ))
         )}
-      </View>
-    </ScrollView>
+      </GlassCard>
+
+      <PickerSheet
+        visible={pickerVisible}
+        title="Range"
+        items={rangeOptions}
+        selectedValue={range}
+        onClose={() => setPickerVisible(false)}
+        onSelect={(value) => {
+          setRange(value as RangeKey);
+          setPickerVisible(false);
+        }}
+      />
+    </Screen>
   );
 }
 
@@ -154,39 +185,32 @@ function formatSummary(
   if (typeof entry.chest === 'number') {
     parts.push(`Chest ${formatValue(entry.chest, 'chest', settings)}`);
   }
-  return parts.length ? parts.join(' · ') : 'No values';
+  return parts.length ? parts.join(' - ') : 'No values';
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: theme.spacing.lg,
-    gap: theme.spacing.md,
+  mutedText: {
+    color: theme.colors.mutedText,
   },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
+  rangeSelectButton: {
+    alignSelf: 'flex-start',
+    marginTop: theme.spacing.sm,
+    marginBottom: theme.spacing.sm,
   },
-  chip: {
+  rangePill: {
+    paddingHorizontal: theme.spacing.lg,
+  },
+  rangeText: {
+    color: theme.colors.text,
+    fontFamily: 'Outfit-Medium',
+    fontSize: 12,
+  },
+  entryCard: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: 999,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs + 2,
-  },
-  chipActive: {
-    borderColor: theme.colors.accentBlue,
-    backgroundColor: theme.colors.accentBlueSoft,
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: theme.radii.sm,
     padding: theme.spacing.md,
-    gap: theme.spacing.sm,
-  },
-  section: {
-    marginTop: theme.spacing.md,
-    gap: theme.spacing.sm,
+    gap: theme.spacing.xs,
+    backgroundColor: 'rgba(8, 12, 30, 0.6)',
   },
 });

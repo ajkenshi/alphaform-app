@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
@@ -10,14 +10,33 @@ import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { PickerSheet } from '@/ui/PickerSheet';
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function WorkoutsScreen() {
   const router = useRouter();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const createUser = useAppStore((state) => state.createUser);
-  const settings = useAppStore((state) => state.data.settings);
   const currentUser = useCurrentUser();
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [selectedScheduleDay, setSelectedScheduleDay] = useState(0);
+  const [selectedScheduleTemplateId, setSelectedScheduleTemplateId] = useState<string>('custom');
+  const [pickerState, setPickerState] = useState<PickerState | null>(null);
+
+  const templates = useMemo(() => {
+    if (!currentUser?.workoutTemplates) return [];
+    return [...currentUser.workoutTemplates].sort((a, b) =>
+      (a.createdAt || '').localeCompare(b.createdAt || ''),
+    );
+  }, [currentUser?.workoutTemplates]);
+
+  const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) ?? null;
+  const scheduleTemplate =
+    selectedScheduleTemplateId === 'custom'
+      ? null
+      : templates.find((template) => template.id === selectedScheduleTemplateId) ?? null;
 
   if (!hydrated || loading) {
     return (
@@ -76,12 +95,35 @@ export default function WorkoutsScreen() {
               <View style={styles.templateControls}>
                 <Pressable
                   style={styles.selectButton}
-                  onPress={() => router.push('/workout/templates' as const)}>
-                  <ThemedText style={styles.selectText}>Select a template</ThemedText>
+                  onPress={() => {
+                    if (!templates.length) {
+                      Alert.alert('No templates yet', 'Save a workout as a template first.');
+                      return;
+                    }
+                    setPickerState({
+                      kind: 'template',
+                      title: 'Select a template',
+                      items: templates.map((template) => ({
+                        label: template.name,
+                        value: template.id,
+                      })),
+                      selectedValue: selectedTemplateId ?? undefined,
+                      searchable: true,
+                    });
+                  }}>
+                  <ThemedText style={styles.selectText}>
+                    {selectedTemplate?.name ?? 'Select a template'}
+                  </ThemedText>
                 </Pressable>
                 <Pressable
                   style={styles.secondaryButton}
-                  onPress={() => router.push('/workout/templates' as const)}>
+                  onPress={() => {
+                    if (!selectedTemplateId) {
+                      Alert.alert('Select a template', 'Pick a template first.');
+                      return;
+                    }
+                    router.push({ pathname: '/workout/new', params: { templateId: selectedTemplateId } });
+                  }}>
                   <ThemedText style={styles.secondaryButtonText}>Use template</ThemedText>
                 </Pressable>
                 <Pressable
@@ -98,11 +140,41 @@ export default function WorkoutsScreen() {
                 Plan your week with a repeating workout.
               </ThemedText>
               <View style={styles.scheduleControls}>
-                <Pressable style={styles.selectButton}>
-                  <ThemedText style={styles.selectText}>Sunday</ThemedText>
+                <Pressable
+                  style={styles.selectButton}
+                  onPress={() =>
+                    setPickerState({
+                      kind: 'scheduleDay',
+                      title: 'Select day',
+                      items: WEEKDAYS.map((day, index) => ({ label: day, value: String(index) })),
+                      selectedValue: String(selectedScheduleDay),
+                    })
+                  }>
+                  <ThemedText style={styles.selectText}>{WEEKDAYS[selectedScheduleDay]}</ThemedText>
                 </Pressable>
-                <Pressable style={styles.selectButton}>
-                  <ThemedText style={styles.selectText}>Custom workout</ThemedText>
+                <Pressable
+                  style={styles.selectButton}
+                  onPress={() => {
+                    setPickerState({
+                      kind: 'scheduleTemplate',
+                      title: 'Select template',
+                      items: [
+                        { label: 'Custom workout', value: 'custom' },
+                        ...templates.map((template) => ({
+                          label: template.name,
+                          value: template.id,
+                        })),
+                      ],
+                      selectedValue: selectedScheduleTemplateId,
+                      searchable: true,
+                    });
+                  }}
+                >
+                  <ThemedText style={styles.selectText}>
+                    {selectedScheduleTemplateId === 'custom'
+                      ? 'Custom workout'
+                      : scheduleTemplate?.name ?? 'Custom workout'}
+                  </ThemedText>
                 </Pressable>
                 <TextInput
                   style={styles.textInput}
@@ -130,9 +202,39 @@ export default function WorkoutsScreen() {
           </View>
         </GlassCard>
       )}
+      <PickerSheet
+        visible={Boolean(pickerState)}
+        title={pickerState?.title ?? ''}
+        items={pickerState?.items ?? []}
+        selectedValue={pickerState?.selectedValue}
+        searchable={pickerState?.searchable}
+        onClose={() => setPickerState(null)}
+        onSelect={(value) => {
+          if (!pickerState) return;
+          if (pickerState.kind === 'template') {
+            setSelectedTemplateId(value);
+          }
+          if (pickerState.kind === 'scheduleDay') {
+            const next = Number(value);
+            setSelectedScheduleDay(Number.isNaN(next) ? 0 : next);
+          }
+          if (pickerState.kind === 'scheduleTemplate') {
+            setSelectedScheduleTemplateId(value);
+          }
+          setPickerState(null);
+        }}
+      />
     </Screen>
   );
 }
+
+type PickerState = {
+  kind: 'template' | 'scheduleDay' | 'scheduleTemplate';
+  title: string;
+  items: { label: string; value: string }[];
+  selectedValue?: string;
+  searchable?: boolean;
+};
 
 const styles = StyleSheet.create({
   mutedText: {

@@ -1,14 +1,19 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { useAppStore } from '@/state/useAppStore';
+import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { theme } from '@/ui/theme';
+import { Screen } from '@/ui/Screen';
+import { GlassCard } from '@/ui/GlassCard';
+import { PrimaryButton } from '@/ui/PrimaryButton';
 
 export default function BackupScreen() {
+  const router = useRouter();
   const exportData = useAppStore((state) => state.exportData);
   const importData = useAppStore((state) => state.importData);
+  const user = useCurrentUser();
 
   const [jsonText, setJsonText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -60,23 +65,28 @@ export default function BackupScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <Screen
+      currentUserName={user?.name}
+      onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
+      scroll
+    >
       <ThemedText type="title">Backup</ThemedText>
-      <ThemedText>Export your data or restore from a backup JSON string.</ThemedText>
+      <ThemedText style={styles.mutedText}>
+        Export your data or restore from a backup JSON string.
+      </ThemedText>
 
-      <ThemedView style={styles.card}>
+      <GlassCard>
         <ThemedText type="subtitle">Export</ThemedText>
-        <Pressable style={styles.primaryButton} onPress={() => void handleExport()} disabled={busy}>
-          <ThemedText style={styles.primaryButtonText}>Share Backup</ThemedText>
-        </Pressable>
-      </ThemedView>
+        <PrimaryButton title="Share Backup" onPress={() => void handleExport()} disabled={busy} />
+      </GlassCard>
 
-      <ThemedView style={styles.card}>
+      <GlassCard>
         <ThemedText type="subtitle">Import</ThemedText>
         <TextInput
           value={jsonText}
           onChangeText={setJsonText}
           placeholder="Paste backup JSON here"
+          placeholderTextColor={theme.colors.mutedText}
           multiline
           style={styles.input}
           autoCapitalize="none"
@@ -87,52 +97,40 @@ export default function BackupScreen() {
             <ThemedText style={styles.secondaryButtonText}>Import Backup</ThemedText>
           </Pressable>
         </View>
-      </ThemedView>
-    </ScrollView>
+      </GlassCard>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: theme.spacing.lg,
-    gap: theme.spacing.md,
-  },
-  card: {
-    gap: theme.spacing.md,
-    padding: theme.spacing.lg,
-    borderRadius: theme.radii.md,
+  mutedText: {
+    color: theme.colors.mutedText,
   },
   input: {
     minHeight: 140,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     borderRadius: theme.radii.sm,
     padding: theme.spacing.md,
     textAlignVertical: 'top',
+    backgroundColor: 'rgba(10, 14, 35, 0.7)',
     color: theme.colors.text,
   },
   row: {
     flexDirection: 'row',
     gap: theme.spacing.sm,
   },
-  primaryButton: {
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.accentBlue,
-    paddingVertical: theme.spacing.md,
-    alignItems: 'center',
-  },
-  primaryButtonText: {
-    color: theme.colors.textOnAccent,
-  },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(124, 255, 196, 0.35)',
     paddingVertical: theme.spacing.sm + 2,
     paddingHorizontal: theme.spacing.lg,
     borderRadius: theme.radii.sm,
     alignItems: 'center',
+    backgroundColor: 'rgba(10, 14, 35, 0.65)',
   },
   secondaryButtonText: {
-    color: theme.colors.accentBlue,
+    color: theme.colors.accentTeal,
+    fontFamily: 'Outfit-Medium',
   },
 });

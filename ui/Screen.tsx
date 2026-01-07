@@ -42,7 +42,7 @@ export function Screen({
   );
 
   return (
-    <GradientBackground showHighlight={false}>
+    <GradientBackground showHighlight>
       <View style={styles.root}>
         {scroll ? (
           <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>

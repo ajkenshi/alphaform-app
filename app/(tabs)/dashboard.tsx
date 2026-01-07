@@ -74,6 +74,7 @@ export default function DashboardScreen() {
             <IconButton
               variant="danger"
               icon={<Ionicons name="trash-outline" size={16} color={theme.colors.danger} />}
+              style={styles.deleteButton}
               onPress={handleDelete}
             />
           </View>
@@ -81,7 +82,6 @@ export default function DashboardScreen() {
 
         <View style={styles.profileMain}>
           <View style={styles.profileIdentityChip}>
-            <View style={styles.chipGlow} />
             <ThemedText type="defaultSemiBold" style={styles.profileName}>
               {user?.name || 'Unnamed'}
             </ThemedText>
@@ -96,7 +96,6 @@ export default function DashboardScreen() {
             </ThemedText>
           </View>
           <View style={styles.profileWeightChip}>
-            <View style={styles.chipGlow} />
             <ThemedText style={styles.labelSmall}>Current weight</ThemedText>
             <ThemedText style={styles.profileWeight}>{formattedWeight}</ThemedText>
             <ThemedText style={styles.labelSmall}>Goal: {goalWeight}</ThemedText>
@@ -181,7 +180,7 @@ function formatHeight(user: { heightFeet: number | null; heightInches: number | 
   return '-';
 }
 
-function getCurrentWeight(user: { measurementLogs?: Array<{ date: string; weight?: number }>; startWeight?: number | null } | null): number | null {
+function getCurrentWeight(user: { measurementLogs?: { date: string; weight?: number }[]; startWeight?: number | null } | null): number | null {
   if (!user) return null;
   const entries = Array.isArray(user.measurementLogs) ? user.measurementLogs : [];
   const latest = sortByDateDesc(entries).find((entry) => typeof entry.weight === 'number');
@@ -189,7 +188,7 @@ function getCurrentWeight(user: { measurementLogs?: Array<{ date: string; weight
   return typeof user.startWeight === 'number' ? user.startWeight : null;
 }
 
-function computeWorkoutVolume(log: { worksets: Array<{ type: string; reps?: number; weight?: number }> }): number {
+function computeWorkoutVolume(log: { worksets: { type: string; reps?: number; weight?: number }[] }): number {
   return log.worksets.reduce((sum, set) => {
     if (set.type === 'cardio') return sum;
     const reps = typeof set.reps === 'number' ? set.reps : 0;
@@ -206,24 +205,41 @@ function formatWeight(value: number, settings: { units: string; weightPrecision:
   return `${value.toFixed(precision)} lbs`;
 }
 
+const insetShadow = {
+  shadowColor: '#000000',
+  shadowOpacity: 0.2,
+  shadowRadius: 8,
+  shadowOffset: { width: 0, height: 4 },
+  elevation: 4,
+};
+
 const styles = StyleSheet.create({
   cardHeaderInline: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: theme.spacing.md,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
+    marginLeft: 'auto',
+    marginTop: theme.spacing.xs,
+    flexShrink: 0,
+  },
+  deleteButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
   },
   badgeSoft: {
-    backgroundColor: 'rgba(20, 27, 60, 0.9)',
+    backgroundColor: 'rgba(20, 27, 60, 0.8)',
   },
   badgeAccent: {
-    backgroundColor: 'rgba(75, 140, 255, 0.18)',
-    borderColor: 'rgba(124, 255, 196, 0.6)',
+    backgroundColor: 'rgba(124, 255, 196, 0.12)',
+    borderColor: 'rgba(124, 255, 196, 0.55)',
   },
   badgeAccentText: {
     color: theme.colors.accentTeal,
@@ -231,7 +247,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit-Medium',
   },
   mutedText: {
-    color: theme.colors.mutedText,
+    color: theme.colors.textSecondary,
   },
   profileMain: {
     flexDirection: 'row',
@@ -243,21 +259,21 @@ const styles = StyleSheet.create({
     gap: theme.spacing.xs,
     padding: theme.spacing.md,
     borderRadius: theme.radii.sm,
-    backgroundColor: 'rgba(12, 18, 38, 0.85)',
+    backgroundColor: 'rgba(12, 18, 38, 0.78)',
     borderWidth: 1,
-    borderColor: theme.colors.border,
-    ...theme.shadow.chip,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    ...insetShadow,
     overflow: 'hidden',
   },
   profileWeightChip: {
     gap: theme.spacing.xs,
     padding: theme.spacing.md,
     borderRadius: theme.radii.sm,
-    backgroundColor: 'rgba(12, 18, 38, 0.85)',
+    backgroundColor: 'rgba(12, 18, 38, 0.78)',
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'flex-start',
-    ...theme.shadow.chip,
+    ...insetShadow,
     overflow: 'hidden',
   },
   profileName: {
@@ -275,15 +291,6 @@ const styles = StyleSheet.create({
   profileWeight: {
     fontSize: 20,
     fontWeight: '600',
-  },
-  chipGlow: {
-    position: 'absolute',
-    top: -40,
-    left: -30,
-    width: 120,
-    height: 120,
-    borderRadius: 120,
-    backgroundColor: 'rgba(124, 255, 196, 0.12)',
   },
   badgeText: {
     color: theme.colors.text,
@@ -303,7 +310,7 @@ const styles = StyleSheet.create({
     width: 2,
     flex: 1,
     marginTop: theme.spacing.xs,
-    backgroundColor: 'rgba(90, 118, 255, 0.25)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   activityDot: {
     width: 10,
@@ -316,7 +323,7 @@ const styles = StyleSheet.create({
   },
   activityDotMuted: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
     backgroundColor: 'transparent',
   },
   activityContent: {
@@ -326,7 +333,7 @@ const styles = StyleSheet.create({
   projectionTrack: {
     height: 4,
     borderRadius: 999,
-    backgroundColor: 'rgba(148, 163, 184, 0.25)',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     overflow: 'hidden',
   },
   projectionHighlight: {

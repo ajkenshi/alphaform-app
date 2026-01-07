@@ -16,7 +16,6 @@ export function Pill({ children, variant = 'neutral', style, onPress }: PillProp
   const containerStyle = [
     styles.base,
     variantStyles[variant],
-    variant === 'active' ? theme.shadow.glow : null,
     style,
   ];
   if (onPress) {
@@ -33,7 +32,7 @@ const styles = StyleSheet.create({
   base: {
     borderRadius: 999,
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs + 3,
+    paddingVertical: theme.spacing.xs + 1,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -42,19 +41,19 @@ const styles = StyleSheet.create({
 
 const variantStyles: Record<PillVariant, ViewStyle> = {
   neutral: {
-    borderColor: 'rgba(120, 133, 200, 0.6)',
-    backgroundColor: 'rgba(20, 27, 60, 0.9)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(20, 27, 60, 0.8)',
   },
   active: {
-    borderColor: theme.colors.accentBlue,
-    backgroundColor: theme.colors.accentBlueSoft,
+    borderColor: 'rgba(124, 255, 196, 0.55)',
+    backgroundColor: 'rgba(124, 255, 196, 0.12)',
   },
   outline: {
-    borderColor: 'rgba(120, 133, 200, 0.6)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     backgroundColor: 'transparent',
   },
   danger: {
-    borderColor: theme.colors.danger,
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    borderColor: 'rgba(255, 75, 106, 0.5)',
+    backgroundColor: 'rgba(255, 75, 106, 0.12)',
   },
 };

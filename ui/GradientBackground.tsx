@@ -12,12 +12,41 @@ type GradientBackgroundProps = {
 export function GradientBackground({ children, showHighlight = false }: GradientBackgroundProps) {
   return (
     <View style={styles.container}>
+      <View style={styles.base} />
       <LinearGradient
-        colors={['#1f2c58', '#141b33', '#0a0f21', '#050815']}
-        locations={[0, 0.32, 0.7, 1]}
+        colors={[theme.colors.background, theme.colors.surface, '#0B1026']}
+        locations={[0, 0.55, 1]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      {showHighlight ? <View style={styles.highlight} /> : null}
+      {showHighlight ? (
+        <>
+          <LinearGradient
+            colors={['rgba(75, 140, 255, 0.32)', 'rgba(75, 140, 255, 0)']}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={styles.headerGlow}
+          />
+          <View style={[styles.blob, styles.blobBlue]} />
+          <View style={[styles.blob, styles.blobTeal]} />
+          <View style={[styles.blob, styles.blobViolet]} />
+          <LinearGradient
+            colors={['rgba(8, 11, 26, 0.6)', 'rgba(8, 11, 26, 0)', 'rgba(8, 11, 26, 0.65)']}
+            locations={[0, 0.5, 1]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={styles.edgeVignetteX}
+          />
+          <LinearGradient
+            colors={['rgba(8, 11, 26, 0.45)', 'rgba(8, 11, 26, 0)', 'rgba(8, 11, 26, 0.6)']}
+            locations={[0, 0.55, 1]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={styles.edgeVignetteY}
+          />
+        </>
+      ) : null}
       {children}
     </View>
   );
@@ -28,15 +57,46 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.background,
   },
-  highlight: {
+  base: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: theme.colors.background,
+  },
+  headerGlow: {
     position: 'absolute',
-    top: -220,
-    left: '50%',
+    top: -40,
+    left: 0,
+    right: 0,
+    height: 260,
+  },
+  blob: {
+    position: 'absolute',
+    borderRadius: 999,
+  },
+  blobBlue: {
+    width: 420,
+    height: 420,
+    top: -200,
+    left: -160,
+    backgroundColor: 'rgba(75, 140, 255, 0.2)',
+  },
+  blobTeal: {
+    width: 360,
+    height: 360,
+    top: -140,
+    right: -140,
+    backgroundColor: 'rgba(124, 255, 196, 0.16)',
+  },
+  blobViolet: {
     width: 520,
     height: 520,
-    marginLeft: -260,
-    borderRadius: 520,
-    backgroundColor: '#1d2851',
-    opacity: 0.35,
+    bottom: -260,
+    right: -120,
+    backgroundColor: 'rgba(167, 139, 250, 0.12)',
+  },
+  edgeVignetteX: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  edgeVignetteY: {
+    ...StyleSheet.absoluteFillObject,
   },
 });

@@ -26,10 +26,10 @@ export function SegmentedControl<T extends string>({
       {options.map((option) => {
         const isActive = option.value === value;
         return (
-          <Pressable
-            key={option.value}
-            onPress={() => onChange(option.value)}
-            style={[styles.pill, isActive ? styles.pillActive : null, isActive ? theme.shadow.glow : null]}>
+            <Pressable
+              key={option.value}
+              onPress={() => onChange(option.value)}
+              style={[styles.pill, isActive ? styles.pillActive : null]}>
             <ThemedText style={styles.label}>{option.label}</ThemedText>
           </Pressable>
         );

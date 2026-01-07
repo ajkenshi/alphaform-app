@@ -26,7 +26,6 @@ export function IconButton({
       style={[
         styles.base,
         variantStyles[variant],
-        active ? theme.shadow.glow : null,
         style,
       ]}>
       {icon}

@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import type { MeasurementLog } from '@/core/models';
 import { normalizeMeasurementEntry, sanitizeText } from '@/core/validation';
 import { sortByDateDesc, todayISO } from '@/core/date';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { theme } from '@/ui/theme';
+import { Screen } from '@/ui/Screen';
+import { GlassCard } from '@/ui/GlassCard';
+import { PrimaryButton } from '@/ui/PrimaryButton';
 
 export default function MeasurementNewScreen() {
   const router = useRouter();
@@ -115,74 +117,79 @@ export default function MeasurementNewScreen() {
 
   if (!hydrated || loading) {
     return (
-      <ThemedView style={styles.container}>
+      <Screen currentUserName={user?.name} scroll={false}>
         <ThemedText type="subtitle">Loading measurements...</ThemedText>
-      </ThemedView>
+      </Screen>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <ThemedText type="title">{originalDate ? 'Edit Measurements' : 'New Measurements'}</ThemedText>
-      <ThemedText type="subtitle">{user ? user.name : 'No user selected'}</ThemedText>
+    <Screen
+      currentUserName={user?.name}
+      onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
+      scroll
+    >
+      <GlassCard variant="elevated">
+        <ThemedText type="title">{originalDate ? 'Edit Measurements' : 'New Measurements'}</ThemedText>
+        <ThemedText type="subtitle">{user ? user.name : 'No user selected'}</ThemedText>
 
-      <TextInput
-        style={styles.input}
-        value={date}
-        editable={!originalDate}
-        onChangeText={setDate}
-        placeholder="YYYY-MM-DD"
-        autoCapitalize="none"
-      />
+        <TextInput
+          style={styles.input}
+          value={date}
+          editable={!originalDate}
+          onChangeText={setDate}
+          placeholder="YYYY-MM-DD"
+          placeholderTextColor={theme.colors.mutedText}
+          autoCapitalize="none"
+        />
 
-      <View style={styles.grid}>
-        {[
-          { key: 'chest', label: `Chest (${measurementUnit})` },
-          { key: 'arms', label: `Arms (${measurementUnit})` },
-          { key: 'waist', label: `Waist (${measurementUnit})` },
-          { key: 'hips', label: `Hips (${measurementUnit})` },
-          { key: 'thighs', label: `Thighs (${measurementUnit})` },
-          { key: 'calves', label: `Calves (${measurementUnit})` },
-          { key: 'neck', label: `Neck (${measurementUnit})` },
-          { key: 'weight', label: `Weight (${weightUnit})` },
-        ].map((field) => (
-          <View key={field.key} style={styles.field}>
-            <ThemedText type="defaultSemiBold">{sanitizeText(field.label, 50)}</ThemedText>
-            <TextInput
-              style={styles.input}
-              value={fields[field.key] || ''}
-              onChangeText={(value) => updateField(field.key, value)}
-              placeholder={field.label}
-              keyboardType="numeric"
-            />
-          </View>
-        ))}
-      </View>
+        <View style={styles.grid}>
+          {[
+            { key: 'chest', label: `Chest (${measurementUnit})` },
+            { key: 'arms', label: `Arms (${measurementUnit})` },
+            { key: 'waist', label: `Waist (${measurementUnit})` },
+            { key: 'hips', label: `Hips (${measurementUnit})` },
+            { key: 'thighs', label: `Thighs (${measurementUnit})` },
+            { key: 'calves', label: `Calves (${measurementUnit})` },
+            { key: 'neck', label: `Neck (${measurementUnit})` },
+            { key: 'weight', label: `Weight (${weightUnit})` },
+          ].map((field) => (
+            <View key={field.key} style={styles.field}>
+              <ThemedText type="defaultSemiBold">{sanitizeText(field.label, 50)}</ThemedText>
+              <TextInput
+                style={styles.input}
+                value={fields[field.key] || ''}
+                onChangeText={(value) => updateField(field.key, value)}
+                placeholder={field.label}
+                placeholderTextColor={theme.colors.mutedText}
+                keyboardType="numeric"
+              />
+            </View>
+          ))}
+        </View>
 
-      <Pressable onPress={handleSave} style={styles.primaryButton}>
-        <ThemedText style={styles.primaryButtonText}>Save Measurements</ThemedText>
-      </Pressable>
-      {message ? <ThemedText>{message}</ThemedText> : null}
+        <PrimaryButton title="Save Measurements" onPress={handleSave} />
+        {message ? <ThemedText style={styles.messageText}>{message}</ThemedText> : null}
+      </GlassCard>
 
       {originalDate ? (
-        <Pressable onPress={handleDelete} style={styles.dangerButton}>
-          <ThemedText style={styles.dangerText}>Delete Entry</ThemedText>
-        </Pressable>
+        <GlassCard>
+          <Pressable onPress={handleDelete} style={styles.dangerButton}>
+            <ThemedText style={styles.dangerText}>Delete Entry</ThemedText>
+          </Pressable>
+        </GlassCard>
       ) : null}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: theme.spacing.lg,
-    gap: theme.spacing.md,
-  },
   input: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     borderRadius: theme.radii.sm,
     padding: theme.spacing.sm + 2,
+    backgroundColor: 'rgba(10, 14, 35, 0.7)',
     color: theme.colors.text,
   },
   grid: {
@@ -191,14 +198,8 @@ const styles = StyleSheet.create({
   field: {
     gap: theme.spacing.sm,
   },
-  primaryButton: {
-    backgroundColor: theme.colors.accentBlue,
-    paddingVertical: theme.spacing.md,
-    borderRadius: theme.radii.sm,
-    alignItems: 'center',
-  },
-  primaryButtonText: {
-    color: theme.colors.textOnAccent,
+  messageText: {
+    color: theme.colors.accentTeal,
   },
   dangerButton: {
     borderWidth: 1,
