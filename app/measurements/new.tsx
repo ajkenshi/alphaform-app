@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import type { MeasurementLog } from '@/core/models';
 import { normalizeMeasurementEntry, sanitizeText } from '@/core/validation';
@@ -58,7 +59,7 @@ export default function MeasurementNewScreen() {
           : String(entry.weight);
     }
     setFields(nextFields);
-  }, [existingEntry, measurementUnit, settings.units]);
+  }, [existingEntry, measurementUnit, precision, settings.units]);
 
   const updateField = (key: string, value: string) => {
     setFields((prev) => ({ ...prev, [key]: value }));
@@ -174,8 +175,12 @@ export default function MeasurementNewScreen() {
 
       {originalDate ? (
         <GlassCard>
-          <Pressable onPress={handleDelete} style={styles.dangerButton}>
-            <ThemedText style={styles.dangerText}>Delete Entry</ThemedText>
+          <Pressable
+            onPress={handleDelete}
+            style={[styles.iconButton, styles.iconButtonDanger]}
+            accessibilityLabel="Delete entry"
+          >
+            <Ionicons name="trash-outline" size={18} color={theme.colors.danger} />
           </Pressable>
         </GlassCard>
       ) : null}
@@ -201,14 +206,19 @@ const styles = StyleSheet.create({
   messageText: {
     color: theme.colors.accentTeal,
   },
-  dangerButton: {
+  iconButton: {
     borderWidth: 1,
-    borderColor: theme.colors.danger,
-    paddingVertical: theme.spacing.sm + 2,
-    borderRadius: theme.radii.sm,
+    borderColor: 'rgba(124, 255, 196, 0.35)',
+    borderRadius: 999,
+    width: 40,
+    height: 40,
     alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10, 14, 35, 0.65)',
+    alignSelf: 'flex-start',
   },
-  dangerText: {
-    color: theme.colors.danger,
+  iconButtonDanger: {
+    borderColor: 'rgba(255, 75, 106, 0.6)',
+    backgroundColor: 'rgba(255, 75, 106, 0.12)',
   },
 });

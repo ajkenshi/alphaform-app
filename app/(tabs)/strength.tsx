@@ -8,6 +8,7 @@ import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { ProgressBar } from '@/ui/ProgressBar';
+import type { StrengthGroupKey } from '@/core/strength';
 import { computeStrengthMetrics } from '@/core/strength';
 
 export default function StrengthScreen() {
@@ -74,25 +75,27 @@ export default function StrengthScreen() {
         </View>
 
         <View style={styles.strengthMapGrid}>
-          {[
-            { name: 'Chest', key: 'chest' },
-            { name: 'Triceps', key: 'triceps' },
-            { name: 'Back', key: 'back' },
-            { name: 'Biceps', key: 'biceps' },
-            { name: 'Shoulders', key: 'shoulders' },
-            { name: 'Legs', key: 'legs' },
-            { name: 'Stamina', key: 'stamina' },
-          ].map((row) => {
+          {(
+            [
+              { name: 'Chest', key: 'chest' },
+              { name: 'Triceps', key: 'triceps' },
+              { name: 'Back', key: 'back' },
+              { name: 'Biceps', key: 'biceps' },
+              { name: 'Shoulders', key: 'shoulders' },
+              { name: 'Legs', key: 'legs' },
+              { name: 'Stamina', key: 'stamina' },
+            ] as { name: string; key: StrengthGroupKey | 'stamina' }[]
+          ).map((row) => {
             const score =
               row.key === 'stamina' ? metrics.stamina.score : metrics.groups[row.key].score;
             const label =
               row.key === 'stamina' ? metrics.stamina.label : metrics.groups[row.key].label;
             return (
-            <View key={row.name} style={styles.mapItem}>
-              <ThemedText type="defaultSemiBold">{row.name}</ThemedText>
-              <ProgressBar value={score / 100} />
-              <ThemedText style={styles.mapValue}>{label}</ThemedText>
-            </View>
+              <View key={row.name} style={styles.mapItem}>
+                <ThemedText type="defaultSemiBold">{row.name}</ThemedText>
+                <ProgressBar value={score / 100} />
+                <ThemedText style={styles.mapValue}>{label}</ThemedText>
+              </View>
             );
           })}
         </View>

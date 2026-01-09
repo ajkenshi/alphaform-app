@@ -33,7 +33,7 @@ export default function NotificationsScreen() {
     if (!isExpoGo) {
       void loadPermissions();
     }
-  }, []);
+  }, [isExpoGo]);
 
   useEffect(() => {
     if (reminders?.time && reminders.time !== time) {
@@ -109,7 +109,7 @@ export default function NotificationsScreen() {
           time: nextTime,
         },
       });
-    } catch (error) {
+    } catch {
       setInfo({ title: 'Scheduling failed', message: 'Unable to schedule reminder.' });
     } finally {
       setBusy(false);
@@ -136,7 +136,7 @@ export default function NotificationsScreen() {
           time,
         },
       });
-    } catch (error) {
+    } catch {
       setInfo({ title: 'Update failed', message: 'Unable to update reminder settings.' });
     } finally {
       setBusy(false);

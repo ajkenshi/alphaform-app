@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
@@ -9,17 +10,35 @@ import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { Pill } from '@/ui/Pill';
+import { ConfirmModal } from '@/ui/ConfirmModal';
+import { formatDateDisplay } from '@/core/date';
+import type { AppSettings } from '@/core/models';
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function MeasurementsScreen() {
   const router = useRouter();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
+  const settings = useAppStore((state) => state.data.settings);
+  const updateCurrentUser = useAppStore((state) => state.updateCurrentUser);
   const user = useCurrentUser();
   const [mode, setMode] = useState<'workouts' | 'measurements' | 'weight'>('workouts');
   const [viewDate, setViewDate] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [confirmSchedule, setConfirmSchedule] = useState<{ id: string; name: string } | null>(null);
+
+  const monthLabel = formatMonthLabel(viewDate);
+  const calendarDays = buildCalendarGrid(viewDate);
+  const entries = useMemo(
+    () => buildEntryMap(user, mode, viewDate, settings),
+    [user, mode, viewDate, settings],
+  );
+  const selectedEntries = selectedDate ? entries.get(selectedDate) ?? [] : [];
+  const historyEntries = useMemo(() => buildHistoryEntries(entries, mode), [entries, mode]);
 
   if (!hydrated || loading) {
     return (
@@ -28,15 +47,6 @@ export default function MeasurementsScreen() {
       </Screen>
     );
   }
-
-  const monthLabel = formatMonthLabel(viewDate);
-  const calendarDays = buildCalendarGrid(viewDate);
-  const entries = useMemo(
-    () => buildEntryMap(user, mode, viewDate),
-    [user, mode, viewDate],
-  );
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const selectedEntries = selectedDate ? entries.get(selectedDate) ?? [] : [];
   return (
     <Screen
       currentUserName={user?.name}
@@ -84,6 +94,8 @@ export default function MeasurementsScreen() {
               const { dateStr, day } = cell;
               const dayEntries = entries.get(dateStr) ?? [];
               const isSelected = selectedDate === dateStr;
+              const hasSchedule = dayEntries.some((entry) => entry.kind === 'schedule');
+              const hasLog = dayEntries.some((entry) => entry.kind === 'log');
               return (
                 <Pressable
                   key={dateStr}
@@ -94,7 +106,15 @@ export default function MeasurementsScreen() {
                   ]}
                   onPress={() => setSelectedDate(dateStr)}>
                   <ThemedText style={styles.dayText}>{day}</ThemedText>
-                  {dayEntries.length ? <View style={styles.dot} /> : null}
+                  {dayEntries.length ? (
+                    <View
+                      style={[
+                        styles.dot,
+                        hasSchedule && !hasLog ? styles.dotSchedule : null,
+                        hasSchedule && hasLog ? styles.dotMixed : null,
+                      ]}
+                    />
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -115,41 +135,123 @@ export default function MeasurementsScreen() {
           <ThemedText style={styles.mutedText}>No entries for this day.</ThemedText>
         ) : (
           selectedEntries.map((entry, index) => (
-            <View key={`${selectedDate}-${index}`} style={styles.detailItem}>
-              <ThemedText type="defaultSemiBold">{entry.title}</ThemedText>
+            <Pressable
+                key={`${selectedDate}-${index}`}
+                style={({ pressed }) => [
+                  styles.detailItem,
+                  entry.kind === 'schedule' ? styles.detailItemSchedule : null,
+                  pressed ? styles.detailItemPressed : null,
+                ]}
+                onPress={() => {
+                  if (entry.kind !== 'schedule') return;
+                  router.push({
+                    pathname: '/workout/new',
+                    params: {
+                      date: entry.date,
+                      templateId: entry.templateId ?? '',
+                      name: entry.templateId ? '' : entry.title,
+                    },
+                  });
+                }}>
+                <View style={styles.detailRow}>
+                  <ThemedText type="defaultSemiBold">{entry.title}</ThemedText>
+                  {entry.kind === 'schedule' ? (
+                    <View style={styles.detailActions}>
+                      <Pill variant="outline" style={styles.detailBadge}>
+                        <ThemedText style={styles.detailBadgeText}>Scheduled</ThemedText>
+                      </Pill>
+                      <Ionicons
+                        name="chevron-forward"
+                        size={16}
+                        color={theme.colors.mutedText}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+                {entry.subtitle ? (
+                  <ThemedText style={styles.detailSubtitle}>{entry.subtitle}</ThemedText>
+                ) : null}
+                {entry.kind === 'schedule' ? (
+                  <ThemedText style={styles.detailCta}>
+                    {entry.templateId ? 'Tap to start workout' : 'Tap to build workout'}
+                  </ThemedText>
+                ) : null}
+              </Pressable>
+            ))
+          )}
+      </GlassCard>
+
+      <GlassCard>
+        <View style={styles.cardHeader}>
+          <ThemedText type="subtitle">
+            {mode === 'workouts' ? 'Manage schedules' : 'History'}
+          </ThemedText>
+          <Pill variant="neutral" style={styles.badgeSoft}>
+            <ThemedText style={styles.badgeText}>{capitalize(mode)}</ThemedText>
+          </Pill>
+        </View>
+        {mode === 'workouts' ? (
+          user?.schedules?.length ? (
+            user.schedules.map((schedule) => (
+              <View key={schedule.id} style={styles.scheduleRow}>
+                <View style={styles.scheduleInfo}>
+                  <ThemedText type="defaultSemiBold">{schedule.name || 'Workout'}</ThemedText>
+                  <ThemedText style={styles.scheduleDays}>
+                    {formatScheduleSummary(schedule, settings)}
+                  </ThemedText>
+                </View>
+                <View style={styles.row}>
+                  <Pressable
+                    style={styles.iconButton}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/workouts',
+                        params: { editScheduleId: schedule.id },
+                      })
+                    }>
+                    <Ionicons name="pencil-outline" size={16} color={theme.colors.accentTeal} />
+                  </Pressable>
+                  <Pressable
+                    style={[styles.iconButton, styles.iconButtonDanger]}
+                    onPress={() =>
+                      setConfirmSchedule({ id: schedule.id, name: schedule.name || 'Workout' })
+                    }>
+                    <Ionicons name="trash-outline" size={16} color={theme.colors.danger} />
+                  </Pressable>
+                </View>
+              </View>
+            ))
+          ) : (
+            <ThemedText style={styles.mutedText}>No schedules yet.</ThemedText>
+          )
+        ) : historyEntries.length ? (
+          historyEntries.map((entry) => (
+            <View key={`${entry.date}-${entry.title}`} style={styles.detailItem}>
+              <ThemedText type="defaultSemiBold">
+                {formatDateDisplay(entry.date, settings)} - {entry.title}
+              </ThemedText>
               {entry.subtitle ? (
                 <ThemedText style={styles.detailSubtitle}>{entry.subtitle}</ThemedText>
               ) : null}
             </View>
           ))
-        )}
-      </GlassCard>
-
-      <GlassCard>
-        <View style={styles.cardHeader}>
-          <ThemedText type="subtitle">Manage schedules</ThemedText>
-          <Pill variant="neutral" style={styles.badgeSoft}>
-            <ThemedText style={styles.badgeText}>Workouts</ThemedText>
-          </Pill>
-        </View>
-        {user?.schedules?.length ? (
-          user.schedules.map((schedule) => (
-            <View key={schedule.id} style={styles.scheduleRow}>
-              <ThemedText type="defaultSemiBold">{schedule.name || 'Workout'}</ThemedText>
-              <View style={styles.row}>
-                <Pressable style={styles.secondaryButton}>
-                  <ThemedText style={styles.secondaryButtonText}>Edit</ThemedText>
-                </Pressable>
-                <Pressable style={styles.dangerButton}>
-                  <ThemedText style={styles.dangerText}>Remove</ThemedText>
-                </Pressable>
-              </View>
-            </View>
-          ))
         ) : (
-          <ThemedText style={styles.mutedText}>No schedules yet.</ThemedText>
+          <ThemedText style={styles.mutedText}>No history for this month.</ThemedText>
         )}
       </GlassCard>
+      <ConfirmModal
+        visible={Boolean(confirmSchedule)}
+        title="Remove schedule?"
+        message={`Remove ${confirmSchedule?.name || 'this schedule'}?`}
+        confirmText="Remove"
+        onCancel={() => setConfirmSchedule(null)}
+        onConfirm={async () => {
+          if (!user || !confirmSchedule) return;
+          const nextSchedules = user.schedules.filter((item) => item.id !== confirmSchedule.id);
+          await updateCurrentUser({ schedules: nextSchedules });
+          setConfirmSchedule(null);
+        }}
+      />
     </Screen>
   );
 }
@@ -209,10 +311,11 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: theme.spacing.xs,
+    justifyContent: 'space-between',
+    alignContent: 'flex-start',
   },
   dayCell: {
-    width: `${100 / 7}%`,
+    width: '14.2857%',
     minHeight: 44,
     borderRadius: theme.radii.sm,
     borderWidth: 1,
@@ -221,6 +324,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(12, 18, 38, 0.85)',
+    marginBottom: theme.spacing.xs,
   },
   dayEmpty: {
     backgroundColor: 'transparent',
@@ -244,6 +348,12 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xs,
     backgroundColor: theme.colors.accentTeal,
   },
+  dotSchedule: {
+    backgroundColor: theme.colors.accentBlue,
+  },
+  dotMixed: {
+    backgroundColor: 'rgba(124, 255, 196, 0.7)',
+  },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -258,42 +368,92 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(80, 110, 200, 0.25)',
     backgroundColor: 'rgba(12, 18, 38, 0.85)',
   },
+  detailItemPressed: {
+    opacity: 0.88,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+  },
+  detailActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  detailBadge: {
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+  },
+  detailBadgeText: {
+    color: theme.colors.text,
+    fontSize: 11,
+    fontFamily: 'Outfit-Medium',
+  },
+  detailItemSchedule: {
+    borderColor: 'rgba(124, 255, 196, 0.45)',
+    backgroundColor: 'rgba(10, 16, 36, 0.96)',
+  },
   detailSubtitle: {
     color: theme.colors.mutedText,
     fontSize: 12,
   },
+  detailCta: {
+    color: theme.colors.accentTeal,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
   scheduleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     gap: theme.spacing.sm,
     paddingVertical: theme.spacing.xs,
+  },
+  scheduleInfo: {
+    flex: 1,
+    gap: theme.spacing.xs,
+  },
+  scheduleDays: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
   },
   row: {
     flexDirection: 'row',
     gap: theme.spacing.sm,
+    alignItems: 'center',
   },
-  secondaryButton: {
+  iconButton: {
+    width: 36,
+    height: 36,
+    minWidth: 36,
+    minHeight: 36,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(124, 255, 196, 0.12)',
-    paddingVertical: theme.spacing.xs + 2,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radii.sm,
-    backgroundColor: 'transparent',
+    borderColor: 'rgba(124, 255, 196, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10, 16, 36, 0.8)',
+    flexShrink: 0,
+    alignSelf: 'center',
+    padding: 0,
   },
-  secondaryButtonText: {
-    color: theme.colors.mutedText,
-  },
-  dangerButton: {
-    borderWidth: 1,
-    borderColor: theme.colors.danger,
-    paddingVertical: theme.spacing.xs + 2,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radii.sm,
-  },
-  dangerText: {
-    color: theme.colors.danger,
+  iconButtonDanger: {
+    borderColor: 'rgba(255, 75, 106, 0.55)',
+    backgroundColor: 'rgba(45, 10, 20, 0.65)',
   },
 });
 
 type CalendarCell = { day: number; dateStr: string } | null;
+type CalendarEntry = {
+  date: string;
+  title: string;
+  subtitle?: string;
+  kind: 'log' | 'schedule' | 'measurement';
+  scheduleId?: string;
+  templateId?: string;
+};
 
 function buildCalendarGrid(date: Date): CalendarCell[] {
   const year = date.getFullYear();
@@ -313,8 +473,9 @@ function buildEntryMap(
   user: ReturnType<typeof useCurrentUser>,
   mode: 'workouts' | 'measurements' | 'weight',
   date: Date,
-): Map<string, Array<{ title: string; subtitle?: string }>> {
-  const map = new Map<string, Array<{ title: string; subtitle?: string }>>();
+  settings: AppSettings,
+): Map<string, CalendarEntry[]> {
+  const map = new Map<string, CalendarEntry[]>();
   if (!user) return map;
   const year = date.getFullYear();
   const month = date.getMonth() + 1;
@@ -329,23 +490,117 @@ function buildEntryMap(
       const title = log.name || 'Workout';
       const subtitle = `${log.worksets.length} sets`;
       if (!map.has(log.date)) map.set(log.date, []);
-      map.get(log.date)?.push({ title, subtitle });
+      map.get(log.date)?.push({ date: log.date, title, subtitle, kind: 'log' });
+    });
+    (user.schedules || []).forEach((schedule) => {
+      if (Array.isArray(schedule.dates) && schedule.dates.length) {
+        schedule.dates.forEach((dateStr) => {
+          if (!isInMonth(dateStr)) return;
+          if (!map.has(dateStr)) map.set(dateStr, []);
+          map.get(dateStr)?.push({
+            date: dateStr,
+            title: schedule.name || 'Scheduled workout',
+            subtitle: schedule.templateId ? 'Template' : 'Custom',
+            kind: 'schedule',
+            scheduleId: schedule.id,
+            templateId: schedule.templateId,
+          });
+        });
+        return;
+      }
+      const days = Array.isArray(schedule.days) && schedule.days.length
+        ? schedule.days
+        : typeof schedule.weekday === 'number'
+          ? [schedule.weekday]
+          : [];
+      days.forEach((weekday) => {
+        getDatesForWeekday(year, month - 1, weekday).forEach((day) => {
+          const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(
+            2,
+            '0',
+          )}`;
+          if (!map.has(dateStr)) map.set(dateStr, []);
+          map.get(dateStr)?.push({
+            date: dateStr,
+            title: schedule.name || 'Scheduled workout',
+            subtitle: schedule.templateId ? 'Template' : 'Custom',
+            kind: 'schedule',
+            scheduleId: schedule.id,
+            templateId: schedule.templateId,
+          });
+        });
+      });
     });
   } else {
     user.measurementLogs.forEach((entry) => {
       if (!isInMonth(entry.date)) return;
       if (mode === 'weight' && typeof entry.weight !== 'number') return;
+      if (mode === 'measurements' && !hasMeasurementValues(entry)) return;
       const title = mode === 'weight' ? 'Weight' : 'Measurements';
       const subtitle =
         mode === 'weight' && typeof entry.weight === 'number'
-          ? `${entry.weight.toFixed(1)}`
-          : undefined;
+          ? formatWeight(entry.weight, settings)
+          : mode === 'measurements'
+            ? formatMeasurementParts(entry, settings)
+            : undefined;
       if (!map.has(entry.date)) map.set(entry.date, []);
-      map.get(entry.date)?.push({ title, subtitle });
+      map.get(entry.date)?.push({ date: entry.date, title, subtitle, kind: 'measurement' });
     });
   }
   return map;
 }
+
+function formatMeasurementParts(
+  entry: {
+    chest?: number;
+    arms?: number;
+    waist?: number;
+    hips?: number;
+    thighs?: number;
+    calves?: number;
+    neck?: number;
+  },
+  settings: AppSettings,
+): string | undefined {
+  const precision = typeof settings.weightPrecision === 'number' ? settings.weightPrecision : 1;
+  const unit = settings.measurementUnit === 'cm' ? 'cm' : 'in';
+  const factor = settings.measurementUnit === 'cm' ? 2.54 : 1;
+  const parts: string[] = [];
+  const push = (label: string, value?: number) => {
+    if (typeof value !== 'number' || Number.isNaN(value)) return;
+    const display = (value * factor).toFixed(precision);
+    parts.push(`${label} ${display} ${unit}`);
+  };
+  push('Chest', entry.chest);
+  push('Arms', entry.arms);
+  push('Waist', entry.waist);
+  push('Hips', entry.hips);
+  push('Thighs', entry.thighs);
+  push('Calves', entry.calves);
+  push('Neck', entry.neck);
+  return parts.length ? parts.join(', ') : undefined;
+}
+
+function hasMeasurementValues(entry: {
+  chest?: number;
+  arms?: number;
+  waist?: number;
+  hips?: number;
+  thighs?: number;
+  calves?: number;
+  neck?: number;
+}): boolean {
+  return (
+    typeof entry.chest === 'number' ||
+    typeof entry.arms === 'number' ||
+    typeof entry.waist === 'number' ||
+    typeof entry.hips === 'number' ||
+    typeof entry.thighs === 'number' ||
+    typeof entry.calves === 'number' ||
+    typeof entry.neck === 'number'
+  );
+}
+
 
 function formatMonthLabel(date: Date): string {
   return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -362,3 +617,64 @@ function nextMonth(date: Date): Date {
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
+
+function formatScheduleDays(days?: number[], weekday?: number): string {
+  const list = Array.isArray(days) && days.length ? days : weekday !== undefined ? [weekday] : [];
+  if (!list.length) return 'No days selected';
+  const labels = list
+    .filter((day) => day >= 0 && day <= 6)
+    .map((day) => WEEKDAYS[day]);
+  return labels.join(', ');
+}
+
+function formatScheduleSummary(
+  schedule: { dates?: string[]; days?: number[]; weekday?: number },
+  settings: AppSettings,
+): string {
+  if (Array.isArray(schedule.dates) && schedule.dates.length) {
+    const preview = schedule.dates.slice(0, 3).map((date) => formatDateDisplay(date, settings));
+    const suffix = schedule.dates.length > 3 ? ` +${schedule.dates.length - 3}` : '';
+    return `${preview.join(', ')}${suffix}`;
+  }
+  return formatScheduleDays(schedule.days, schedule.weekday);
+}
+
+function formatWeight(value: number, settings: AppSettings): string {
+  const precision = typeof settings.weightPrecision === 'number' ? settings.weightPrecision : 1;
+  if (settings.units === 'metric') {
+    return `${(value * 0.45359237).toFixed(precision)} kg`;
+  }
+  return `${value.toFixed(precision)} lbs`;
+}
+
+function buildHistoryEntries(
+  entries: Map<string, CalendarEntry[]>,
+  mode: 'workouts' | 'measurements' | 'weight',
+): CalendarEntry[] {
+  if (mode === 'workouts') return [];
+  const list: CalendarEntry[] = [];
+  entries.forEach((items) => {
+    items.forEach((item) => {
+      if (item.kind === 'measurement') {
+        list.push(item);
+      }
+    });
+  });
+  return list.sort((a, b) => (a.date > b.date ? -1 : 1));
+}
+
+function getDatesForWeekday(year: number, monthIndex: number, weekday: number): number[] {
+  const dates: number[] = [];
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const firstWeekday = new Date(year, monthIndex, 1).getDay();
+  let day = 1 + ((weekday - firstWeekday + 7) % 7);
+  while (day <= daysInMonth) {
+    dates.push(day);
+    day += 7;
+  }
+  return dates;
+}
+
+
+
+

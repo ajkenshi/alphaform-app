@@ -76,10 +76,12 @@ export interface WorkoutTemplate {
 
 export interface WorkoutSchedule {
   id: string;
+  days?: number[];
   weekday: number;
   templateId: string;
   name: string;
   createdAt?: string;
+  repeat?: 'multi' | 'weekly';
 }
 
 export interface UserProfile {

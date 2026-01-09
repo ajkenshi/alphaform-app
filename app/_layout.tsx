@@ -57,7 +57,7 @@ export default function RootLayout() {
           <Stack>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-            <Stack.Screen name="profile" options={{ headerShown: false, title: 'Profile' }} />
+            <Stack.Screen name="about" options={{ headerShown: false, title: 'About' }} />
             <Stack.Screen name="settings/backup" options={{ title: 'Backup' }} />
             <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
             <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />

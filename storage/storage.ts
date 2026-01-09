@@ -1,6 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { AppData, MeasurementLog, User, WorkoutLog, WorkoutTemplate } from '@/core/models';
+import type {
+  AppData,
+  MeasurementLog,
+  ScheduleItem,
+  User,
+  WorkoutLog,
+  WorkoutTemplate,
+} from '@/core/models';
 import {
   normalizeMeasurementEntry,
   normalizeWorkoutLog,
@@ -271,7 +278,9 @@ function sanitizeUsers(input: any): Record<string, User> {
               .filter((entry: MeasurementLog) => hasMeasurementValues(entry)),
           )
         : [],
-      schedules: Array.isArray(raw.schedules) ? raw.schedules : [],
+      schedules: Array.isArray(raw.schedules)
+        ? raw.schedules.map((schedule: ScheduleItem) => sanitizeSchedule(schedule))
+        : [],
       workoutTemplates: Array.isArray(raw.workoutTemplates)
         ? raw.workoutTemplates
             .map((template: WorkoutTemplate) => {
@@ -307,8 +316,31 @@ function updateCurrentUser(data: AppData, user: User): AppData {
   };
 }
 
+function sanitizeSchedule(raw: ScheduleItem): ScheduleItem {
+  const id = typeof raw?.id === 'string' ? raw.id : generateId('schedule');
+  const weekday = typeof raw?.weekday === 'number' ? raw.weekday : undefined;
+  const dates = Array.isArray(raw?.dates)
+    ? raw.dates.filter((date) => typeof date === 'string' && isISODateString(date))
+    : [];
+  const days = Array.isArray(raw?.days)
+    ? raw.days.filter((day) => typeof day === 'number' && day >= 0 && day <= 6)
+    : weekday !== undefined
+      ? [weekday]
+      : [];
+  return {
+    id,
+    days,
+    dates,
+    weekday: days.length === 1 ? days[0] : weekday,
+    templateId: typeof raw?.templateId === 'string' ? raw.templateId : undefined,
+    name: typeof raw?.name === 'string' ? raw.name : undefined,
+    createdAt: typeof raw?.createdAt === 'string' ? raw.createdAt : undefined,
+    repeat: raw?.repeat === 'multi' || raw?.repeat === 'weekly' ? raw.repeat : undefined,
+  };
+}
+
 function hasMeasurementValues(entry: MeasurementLog): boolean {
-  const keys: Array<keyof MeasurementLog> = [
+  const keys: (keyof MeasurementLog)[] = [
     'chest',
     'arms',
     'waist',

@@ -24,6 +24,8 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const isDanger = /remove|delete/i.test(confirmText);
+
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onCancel}>
       <Pressable style={styles.overlay} onPress={onCancel}>
@@ -35,7 +37,13 @@ export function ConfirmModal({
               <Pressable style={styles.secondaryButton} onPress={onCancel}>
                 <ThemedText style={styles.secondaryButtonText}>{cancelText}</ThemedText>
               </Pressable>
-              <PrimaryButton title={confirmText} onPress={onConfirm} />
+              {isDanger ? (
+                <Pressable style={styles.dangerButton} onPress={onConfirm}>
+                  <ThemedText style={styles.dangerButtonText}>{confirmText}</ThemedText>
+                </Pressable>
+              ) : (
+                <PrimaryButton title={confirmText} onPress={onConfirm} />
+              )}
             </View>
           </GlassCard>
         </View>
@@ -79,5 +87,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'Outfit-Medium',
     color: theme.colors.text,
+  },
+  dangerButton: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 75, 106, 0.6)',
+    borderRadius: 999,
+    paddingVertical: theme.spacing.xs + 4,
+    paddingHorizontal: theme.spacing.lg,
+    backgroundColor: 'rgba(70, 12, 24, 0.8)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dangerButtonText: {
+    fontSize: 13,
+    fontFamily: 'Outfit-Medium',
+    color: theme.colors.danger,
   },
 });

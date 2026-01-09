@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import type { WorkoutLog, Workset } from '@/core/models';
 import { EXERCISE_LIBRARY } from '@/core/exerciseLibrary';
@@ -214,21 +215,31 @@ export default function WorkoutHistoryScreen() {
                                       </Pressable>
                                       <View style={styles.rowActions}>
                                         <Pressable
-                                          style={styles.actionButton}
+                                          style={styles.iconButton}
                                           onPress={() =>
                                             router.push({
                                               pathname: '/workout/edit',
                                               params: { date: log.date },
                                             })
                                           }
+                                          accessibilityLabel="Edit workout"
                                         >
-                                          <ThemedText style={styles.actionText}>Edit</ThemedText>
+                                          <Ionicons
+                                            name="pencil-outline"
+                                            size={16}
+                                            color={theme.colors.accentTeal}
+                                          />
                                         </Pressable>
                                         <Pressable
-                                          style={[styles.actionButton, styles.deleteButton]}
+                                          style={[styles.iconButton, styles.iconButtonDanger]}
                                           onPress={() => handleDelete(log.date)}
+                                          accessibilityLabel="Delete workout"
                                         >
-                                          <ThemedText style={styles.deleteText}>Delete</ThemedText>
+                                          <Ionicons
+                                            name="trash-outline"
+                                            size={16}
+                                            color={theme.colors.danger}
+                                          />
                                         </Pressable>
                                       </View>
                                     </View>
@@ -313,9 +324,6 @@ function formatMonthLabel(monthKey: string): string {
 }
 
 function formatLabel(value: string): string {
-  const group = value.toLowerCase();
-  const label = EXERCISE_LIBRARY[group]?.label;
-  if (label) return label;
   return value
     .replace(/[_-]+/g, ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase());
@@ -432,29 +440,23 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.accentTeal,
   },
   rowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: theme.spacing.xs,
   },
-  actionButton: {
+  iconButton: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(124, 255, 196, 0.35)',
     borderRadius: 999,
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: theme.spacing.xs,
-    backgroundColor: 'rgba(12, 18, 38, 0.8)',
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10, 14, 35, 0.65)',
   },
-  actionText: {
-    color: theme.colors.text,
-    fontSize: 12,
-    fontFamily: 'Outfit-Medium',
-  },
-  deleteButton: {
+  iconButtonDanger: {
     borderColor: 'rgba(255, 75, 106, 0.45)',
     backgroundColor: 'rgba(255, 75, 106, 0.1)',
-  },
-  deleteText: {
-    color: theme.colors.danger,
-    fontSize: 12,
-    fontFamily: 'Outfit-Medium',
   },
   detailHeader: {
     marginBottom: theme.spacing.sm,

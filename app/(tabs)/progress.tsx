@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+﻿import { useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import type { MeasurementLog, User } from '@/core/models';
-import { formatDateDisplay, sortByDateDesc } from '@/core/date';
+import { formatDateDisplay, sortByDateDesc, todayISO } from '@/core/date';
 import { getPRs } from '@/core/analytics';
 import { getAllExercises } from '@/core/exerciseLibrary';
 import { ThemedText } from '@/components/themed-text';
@@ -16,6 +16,8 @@ import { SegmentedControl } from '@/ui/SegmentedControl';
 import { Pill } from '@/ui/Pill';
 import { PickerSheet } from '@/ui/PickerSheet';
 import { ConfirmModal } from '@/ui/ConfirmModal';
+import { PrimaryButton } from '@/ui/PrimaryButton';
+import { InfoModal } from '@/ui/InfoModal';
 
 type ModeKey = 'composition' | 'measurements' | 'performance' | 'cardio';
 type CompositionKey = 'weight' | 'bodyfat';
@@ -37,23 +39,49 @@ export default function ProgressScreen() {
   const currentUser = useCurrentUser();
   const settings = useAppStore((state) => state.data.settings);
   const deleteMeasurement = useAppStore((state) => state.deleteMeasurement);
+  const upsertMeasurement = useAppStore((state) => state.upsertMeasurement);
+  const updateCurrentUser = useAppStore((state) => state.updateCurrentUser);
   const router = useRouter();
   const [mode, setMode] = useState<ModeKey>('composition');
   const [compositionKey, setCompositionKey] = useState<CompositionKey>('weight');
   const [measurementKey, setMeasurementKey] = useState<MeasurementKey>('chest');
   const [range, setRange] = useState<RangeKey>('3M');
-  const [compositionPickerOpen, setCompositionPickerOpen] = useState(false);
   const [measurementPickerOpen, setMeasurementPickerOpen] = useState(false);
   const [filterPickerOpen, setFilterPickerOpen] = useState(false);
   const [filter, setFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
   const [confirmDeleteDate, setConfirmDeleteDate] = useState<string | null>(null);
-  const [confirmEditDate, setConfirmEditDate] = useState<string | null>(null);
-  const pendingEntry = useMemo(() => {
-    if (!confirmEditDate) return null;
-    const series = mode === 'measurements' ? measurementSeries : compositionSeries;
-    return series.find((entry) => entry.date === confirmEditDate) ?? null;
-  }, [confirmEditDate, mode, measurementSeries, compositionSeries]);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [datePickerTarget, setDatePickerTarget] = useState<
+    'composition' | 'measurement' | 'editComposition' | 'editMeasurement' | null
+  >(null);
+  const [datePickerView, setDatePickerView] = useState(() => new Date());
+  const [compositionDate, setCompositionDate] = useState(todayISO());
+  const [weightInput, setWeightInput] = useState('');
+  const [waistInput, setWaistInput] = useState('');
+  const [neckInput, setNeckInput] = useState('');
+  const [hipsInput, setHipsInput] = useState('');
+  const [measurementDate, setMeasurementDate] = useState(todayISO());
+  const [measurementInputs, setMeasurementInputs] = useState({
+    chest: '',
+    arms: '',
+    waist: '',
+    hips: '',
+    thighs: '',
+    calves: '',
+  });
+  const [info, setInfo] = useState<{ title: string; message: string } | null>(null);
+  const [editComposition, setEditComposition] = useState<{
+    date: string;
+    weight: string;
+    waist: string;
+    neck: string;
+    hips: string;
+  } | null>(null);
+  const [editMeasurements, setEditMeasurements] = useState<{
+    date: string;
+    values: Record<MeasurementKey, string>;
+  } | null>(null);
 
   const exerciseGroupMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -76,18 +104,30 @@ export default function ProgressScreen() {
     }
     return entries
       .map((entry) => {
-        const bf = computeBodyFat(entry, currentUser);
+        const bf = computeBodyFat(entry, currentUser, settings);
         if (typeof bf !== 'number') return null;
         return { date: entry.date, value: bf };
       })
       .filter(Boolean) as { date: string; value: number }[];
-  }, [entries, compositionKey, currentUser]);
+  }, [entries, compositionKey, currentUser, settings]);
 
   const measurementSeries = useMemo(() => {
     return entries
       .filter((entry) => typeof entry[measurementKey] === 'number')
       .map((entry) => ({ date: entry.date, value: entry[measurementKey] as number }));
   }, [entries, measurementKey]);
+
+  const precision = typeof settings.weightPrecision === 'number' ? settings.weightPrecision : 1;
+  const toDisplayWeight = (value: number) =>
+    settings.units === 'metric' ? value * 0.45359237 : value;
+  const toDisplayMeasure = (value: number) =>
+    settings.measurementUnit === 'cm' ? value * 2.54 : value;
+  const toStorageWeight = (value: number) =>
+    settings.units === 'metric' ? value / 0.45359237 : value;
+  const toStorageMeasure = (value: number) =>
+    settings.measurementUnit === 'cm' ? value / 2.54 : value;
+  const formatInput = (value: number | undefined | null) =>
+    typeof value === 'number' && !Number.isNaN(value) ? value.toFixed(precision) : '';
 
   const stats = useMemo(() => {
     const series = mode === 'measurements' ? measurementSeries : compositionSeries;
@@ -119,6 +159,58 @@ export default function ProgressScreen() {
     () => getCardioSummary(currentUser, settings, (date) => formatDateDisplay(date, settings)),
     [currentUser, settings],
   );
+  const trendSeries = useMemo(() => {
+    const series = mode === 'measurements' ? measurementSeries : compositionSeries;
+    const sorted = [...series].sort((a, b) => (a.date > b.date ? 1 : -1));
+    return sorted;
+  }, [mode, measurementSeries, compositionSeries]);
+  const currentWeightLabel = formatCurrentWeight(currentUser, settings);
+  const calendarCells = useMemo(
+    () => buildCalendarGrid(datePickerView.getFullYear(), datePickerView.getMonth()),
+    [datePickerView],
+  );
+
+  const openDatePicker = (
+    target: 'composition' | 'measurement' | 'editComposition' | 'editMeasurement',
+    currentDate: string | undefined,
+  ) => {
+    setDatePickerTarget(target);
+    const parsed = parseISODate(currentDate);
+    setDatePickerView(parsed ?? new Date());
+    setDatePickerOpen(true);
+  };
+
+  const selectedDate =
+    datePickerTarget === 'composition'
+      ? compositionDate
+      : datePickerTarget === 'measurement'
+        ? measurementDate
+        : datePickerTarget === 'editComposition'
+          ? editComposition?.date
+          : datePickerTarget === 'editMeasurement'
+            ? editMeasurements?.date
+            : undefined;
+
+  const applyPickedDate = (dateStr: string) => {
+    switch (datePickerTarget) {
+      case 'composition':
+        setCompositionDate(dateStr);
+        break;
+      case 'measurement':
+        setMeasurementDate(dateStr);
+        break;
+      case 'editComposition':
+        setEditComposition((prev) => (prev ? { ...prev, date: dateStr } : prev));
+        break;
+      case 'editMeasurement':
+        setEditMeasurements((prev) => (prev ? { ...prev, date: dateStr } : prev));
+        break;
+      default:
+        break;
+    }
+    setDatePickerOpen(false);
+    setDatePickerTarget(null);
+  };
 
   if (!hydrated || loading) {
     return (
@@ -153,15 +245,6 @@ export default function ProgressScreen() {
           />
         </View>
 
-        {mode === 'composition' ? (
-          <Pressable style={styles.selectRow} onPress={() => setCompositionPickerOpen(true)}>
-            <ThemedText style={styles.selectText}>
-              {compositionKey === 'weight' ? 'Weight' : 'Body fat'}
-            </ThemedText>
-            <Ionicons name="chevron-down" size={16} color={theme.colors.textSecondary} />
-          </Pressable>
-        ) : null}
-
         {mode === 'measurements' ? (
           <Pressable style={styles.selectRow} onPress={() => setMeasurementPickerOpen(true)}>
             <ThemedText style={styles.selectText}>{labelFromKey(measurementKey)}</ThemedText>
@@ -186,6 +269,307 @@ export default function ProgressScreen() {
 
         {mode === 'composition' || mode === 'measurements' ? (
           <>
+            <GlassCard>
+              <View style={styles.cardHeaderInline}>
+                <ThemedText type="defaultSemiBold">
+                  {mode === 'composition' ? 'Body composition log' : 'Measurement log'}
+                </ThemedText>
+                <Pill variant="neutral" style={styles.badgeSoft}>
+                  <ThemedText style={styles.badgeText}>Edit / add</ThemedText>
+                </Pill>
+              </View>
+
+              {mode === 'composition' ? (
+                <View style={styles.formStack}>
+                  <SegmentedControl
+                    value={compositionKey}
+                    onChange={(next) => setCompositionKey(next as CompositionKey)}
+                    options={[
+                      { label: 'Weight', value: 'weight' },
+                      { label: 'Body fat', value: 'bodyfat' },
+                    ]}
+                    style={styles.segmentedInline}
+                  />
+                  <View style={styles.inputGroup}>
+                    <ThemedText style={styles.inputLabel}>Date</ThemedText>
+                    <Pressable
+                      style={styles.inputPressable}
+                      onPress={() => openDatePicker('composition', compositionDate)}
+                    >
+                      <ThemedText style={styles.inputText}>
+                        {compositionDate || 'YYYY-MM-DD'}
+                      </ThemedText>
+                      <Ionicons name="calendar-outline" size={16} color={theme.colors.mutedText} />
+                    </Pressable>
+                  </View>
+                  {compositionKey === 'weight' ? (
+                    <View style={styles.inputGroup}>
+                      <ThemedText style={styles.inputLabel}>Weight</ThemedText>
+                      <View style={styles.inputWithUnit}>
+                        <TextInput
+                          style={[styles.input, styles.inputField]}
+                          value={weightInput}
+                          onChangeText={setWeightInput}
+                          placeholder={settings.units === 'metric' ? 'kg' : 'lbs'}
+                          placeholderTextColor={theme.colors.mutedText}
+                          keyboardType="decimal-pad"
+                        />
+                        <ThemedText style={styles.unitText}>
+                          {settings.units === 'metric' ? 'kg' : 'lbs'}
+                        </ThemedText>
+                      </View>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.inputGroup}>
+                        <ThemedText style={styles.inputLabel}>Current weight</ThemedText>
+                        <View style={styles.inputPressable}>
+                          <ThemedText style={styles.inputText}>
+                            {currentWeightLabel}
+                          </ThemedText>
+                        </View>
+                      </View>
+                      <View style={styles.inputRow}>
+                        <View style={styles.inputGroup}>
+                          <ThemedText style={styles.inputLabel}>Waist</ThemedText>
+                          <View style={styles.inputWithUnit}>
+                            <TextInput
+                              style={[styles.input, styles.inputField]}
+                              value={waistInput}
+                              onChangeText={setWaistInput}
+                              placeholder={settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                              placeholderTextColor={theme.colors.mutedText}
+                              keyboardType="decimal-pad"
+                            />
+                            <ThemedText style={styles.unitText}>
+                              {settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                            </ThemedText>
+                          </View>
+                        </View>
+                        <View style={styles.inputGroup}>
+                          <ThemedText style={styles.inputLabel}>Neck</ThemedText>
+                          <View style={styles.inputWithUnit}>
+                            <TextInput
+                              style={[styles.input, styles.inputField]}
+                              value={neckInput}
+                              onChangeText={setNeckInput}
+                              placeholder={settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                              placeholderTextColor={theme.colors.mutedText}
+                              keyboardType="decimal-pad"
+                            />
+                            <ThemedText style={styles.unitText}>
+                              {settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                            </ThemedText>
+                          </View>
+                        </View>
+                      </View>
+                      <View style={styles.inputGroup}>
+                        <ThemedText style={styles.inputLabel}>Hips (required for female)</ThemedText>
+                        <View style={styles.inputWithUnit}>
+                          <TextInput
+                            style={[styles.input, styles.inputField]}
+                            value={hipsInput}
+                            onChangeText={setHipsInput}
+                            placeholder={settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                            placeholderTextColor={theme.colors.mutedText}
+                            keyboardType="decimal-pad"
+                          />
+                          <ThemedText style={styles.unitText}>
+                            {settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                          </ThemedText>
+                        </View>
+                      </View>
+                    </>
+                  )}
+                  <PrimaryButton
+                    title="Save entry"
+                    onPress={async () => {
+                      if (!currentUser) return;
+                      const date = compositionDate.trim();
+                      if (!date) {
+                        setInfo({ title: 'Missing date', message: 'Enter a date first.' });
+                        return;
+                      }
+                      const toNumber = (val: string) => {
+                        const parsed = Number.parseFloat(val);
+                        return Number.isNaN(parsed) ? null : parsed;
+                      };
+                      const weightVal = toNumber(weightInput);
+                      const waist = toNumber(waistInput);
+                      const neck = toNumber(neckInput);
+                      const hips = toNumber(hipsInput);
+                      const isFemale = (currentUser.gender || '').toLowerCase().startsWith('f');
+
+                      if (compositionKey === 'weight') {
+                        if (weightVal === null) {
+                          setInfo({
+                            title: 'Missing weight',
+                            message: 'Enter a weight value.',
+                          });
+                          return;
+                        }
+                        await upsertMeasurement({ date, weight: toStorageWeight(weightVal) });
+                        setWeightInput('');
+                        setInfo({ title: 'Saved', message: 'Weight saved.' });
+                        return;
+                      }
+
+                      if (waist === null || neck === null) {
+                        setInfo({
+                          title: 'Missing measurements',
+                          message: 'Enter at least waist and neck.',
+                        });
+                        return;
+                      }
+                      if (isFemale && hips === null) {
+                        setInfo({
+                          title: 'Hips required',
+                          message: 'Hips measurement is required for female.',
+                        });
+                        return;
+                      }
+
+                      const payload: MeasurementLog = { date };
+                      const currentWeight = getCurrentWeight(currentUser);
+                      if (typeof currentWeight === 'number') {
+                        payload.weight = currentWeight;
+                      }
+                      payload.waist = toStorageMeasure(waist);
+                      payload.neck = toStorageMeasure(neck);
+                      if (hips !== null) payload.hips = toStorageMeasure(hips);
+                      await upsertMeasurement(payload);
+                      const computedBf = computeBodyFat(payload, currentUser, settings);
+                      if (typeof computedBf === 'number') {
+                        await updateCurrentUser({ bodyFat: computedBf });
+                        setInfo({ title: 'Saved', message: 'Body fat entry saved.' });
+                      } else {
+                        setInfo({
+                          title: 'Saved',
+                          message: 'Entry saved. Add height to profile to compute body fat.',
+                        });
+                      }
+                      setWaistInput('');
+                      setNeckInput('');
+                      setHipsInput('');
+                    }}
+                  />
+                </View>
+              ) : (
+                <View style={styles.formStack}>
+                  <View style={styles.inputGroup}>
+                    <ThemedText style={styles.inputLabel}>Date</ThemedText>
+                    <Pressable
+                      style={styles.inputPressable}
+                      onPress={() => openDatePicker('measurement', measurementDate)}
+                    >
+                      <ThemedText style={styles.inputText}>
+                        {measurementDate || 'YYYY-MM-DD'}
+                      </ThemedText>
+                      <Ionicons name="calendar-outline" size={16} color={theme.colors.mutedText} />
+                    </Pressable>
+                  </View>
+                  <View style={styles.inputGrid}>
+                    <View style={styles.inputGroup}>
+                      <ThemedText style={styles.inputLabel}>
+                        {labelFromKey(measurementKey)}
+                      </ThemedText>
+                      <View style={styles.inputWithUnit}>
+                        <TextInput
+                          style={[styles.input, styles.inputField]}
+                          value={measurementInputs[measurementKey]}
+                          onChangeText={(value) =>
+                            setMeasurementInputs((prev) => ({ ...prev, [measurementKey]: value }))
+                          }
+                          placeholder={settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                          placeholderTextColor={theme.colors.mutedText}
+                          keyboardType="decimal-pad"
+                        />
+                        <ThemedText style={styles.unitText}>
+                          {settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                        </ThemedText>
+                      </View>
+                    </View>
+                  </View>
+                  <PrimaryButton
+                    title="Save measurements"
+                    onPress={async () => {
+                      if (!currentUser) return;
+                      const date = measurementDate.trim();
+                      if (!date) {
+                        setInfo({ title: 'Missing date', message: 'Enter a date first.' });
+                        return;
+                      }
+                      const toNumber = (val: string) => {
+                        const parsed = Number.parseFloat(val);
+                        return Number.isNaN(parsed) ? null : parsed;
+                      };
+                      const selectedValue = toNumber(measurementInputs[measurementKey]);
+                      if (selectedValue === null) {
+                        setInfo({
+                          title: 'Missing measurements',
+                          message: 'Enter a measurement value.',
+                        });
+                        return;
+                      }
+                      await upsertMeasurement({
+                        date,
+                        [measurementKey]: toStorageMeasure(selectedValue),
+                      });
+                      setMeasurementInputs((prev) => ({ ...prev, [measurementKey]: '' }));
+                      setInfo({ title: 'Saved', message: 'Measurements saved.' });
+                    }}
+                  />
+                </View>
+              )}
+            </GlassCard>
+
+            {mode === 'composition' ? (
+              <GlassCard>
+                <View style={styles.cardHeaderInline}>
+                  <ThemedText type="defaultSemiBold">Trend</ThemedText>
+                  <Pill variant="neutral" style={styles.badgeSoft}>
+                    <ThemedText style={styles.badgeText}>
+                      {compositionKey === 'weight' ? 'Weight' : 'Body fat'}
+                    </ThemedText>
+                  </Pill>
+                </View>
+                {compositionSeries.length === 0 ? (
+                  <ThemedText style={styles.mutedText}>No entries yet.</ThemedText>
+                ) : (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.chartBars}
+                  >
+                    {trendSeries.map((entry) => {
+                      const values = trendSeries.map((item) => item.value);
+                      const max = Math.max(...values, 1);
+                      const barHeight = Math.max(8, (entry.value / max) * 120);
+                      const displayValue =
+                        compositionKey === 'weight'
+                          ? toDisplayWeight(entry.value)
+                          : entry.value;
+                      return (
+                        <View key={entry.date} style={styles.chartBarItem}>
+                          <View style={styles.chartBarTrack}>
+                            <View style={[styles.chartBarFill, { height: barHeight }]} />
+                          </View>
+                          <ThemedText style={styles.chartValue}>
+                            {compositionKey === 'weight'
+                              ? displayValue.toFixed(precision)
+                              : displayValue.toFixed(1)}
+                          </ThemedText>
+                          <ThemedText style={styles.chartLabel}>
+                            {formatDateDisplay(entry.date, settings)}
+                          </ThemedText>
+                        </View>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+              </GlassCard>
+            ) : null}
+
             <View style={styles.statsGrid}>
               <GlassCard style={styles.statCard}>
                 <ThemedText style={styles.statLabel}>Highest</ThemedText>
@@ -229,16 +613,72 @@ export default function ProgressScreen() {
                     </View>
                     <View style={styles.entryActions}>
                       <Pressable
-                        style={styles.entryButton}
-                        onPress={() => setConfirmEditDate(entry.date)}
+                        style={styles.entryIconButton}
+                        onPress={() => {
+                          if (!currentUser) return;
+                          const source = currentUser.measurementLogs.find(
+                            (item) => item.date === entry.date,
+                          );
+                          if (!source) return;
+                          if (mode === 'composition') {
+                            setEditComposition({
+                              date: source.date,
+                              weight: formatInput(
+                                typeof source.weight === 'number'
+                                  ? toDisplayWeight(source.weight)
+                                  : undefined,
+                              ),
+                              waist: formatInput(
+                                typeof source.waist === 'number'
+                                  ? toDisplayMeasure(source.waist)
+                                  : undefined,
+                              ),
+                              neck: formatInput(
+                                typeof source.neck === 'number'
+                                  ? toDisplayMeasure(source.neck)
+                                  : undefined,
+                              ),
+                              hips: formatInput(
+                                typeof source.hips === 'number'
+                                  ? toDisplayMeasure(source.hips)
+                                  : undefined,
+                              ),
+                            });
+                          } else if (mode === 'measurements') {
+                            const emptyValues: Record<MeasurementKey, string> = {
+                              chest: '',
+                              arms: '',
+                              waist: '',
+                              hips: '',
+                              thighs: '',
+                              calves: '',
+                            };
+                            const selectedValue = source[measurementKey];
+                            setEditMeasurements({
+                              date: source.date,
+                              values: {
+                                ...emptyValues,
+                                [measurementKey]: formatInput(
+                                  typeof selectedValue === 'number'
+                                    ? toDisplayMeasure(selectedValue)
+                                    : undefined,
+                                ),
+                              },
+                            });
+                          }
+                        }}
                       >
-                        <ThemedText style={styles.entryButtonText}>Edit</ThemedText>
+                        <Ionicons
+                          name="pencil-outline"
+                          size={16}
+                          color={theme.colors.accentTeal}
+                        />
                       </Pressable>
                       <Pressable
-                        style={[styles.entryButton, styles.entryButtonDanger]}
+                        style={[styles.entryIconButton, styles.entryIconDanger]}
                         onPress={() => setConfirmDeleteDate(entry.date)}
                       >
-                        <ThemedText style={styles.entryButtonDangerText}>Delete</ThemedText>
+                        <Ionicons name="trash-outline" size={16} color={theme.colors.danger} />
                       </Pressable>
                     </View>
                   </View>
@@ -378,20 +818,6 @@ export default function ProgressScreen() {
       </View>
 
       <PickerSheet
-        visible={compositionPickerOpen}
-        title="Body composition"
-        items={[
-          { label: 'Weight', value: 'weight' },
-          { label: 'Body fat', value: 'bodyfat' },
-        ]}
-        selectedValue={compositionKey}
-        onSelect={(value) => {
-          setCompositionKey(value as CompositionKey);
-          setCompositionPickerOpen(false);
-        }}
-        onClose={() => setCompositionPickerOpen(false)}
-      />
-      <PickerSheet
         visible={measurementPickerOpen}
         title="Measurements"
         items={[
@@ -443,31 +869,399 @@ export default function ProgressScreen() {
           setConfirmDeleteDate(null);
         }}
       />
-      <ConfirmModal
-        visible={Boolean(confirmEditDate)}
-        title="Edit entry?"
-        message={
-          pendingEntry
-            ? `${formatValue(
-                pendingEntry.value,
-                settings,
-                compositionKey,
-                measurementKey,
-                mode,
-              )} · ${formatDateDisplay(pendingEntry.date, settings)}`
-            : 'Open this measurement entry for editing.'
-        }
-        confirmText="Edit"
-        onCancel={() => setConfirmEditDate(null)}
-        onConfirm={() => {
-          if (confirmEditDate) {
-            router.push({ pathname: '/measurements/new', params: { date: confirmEditDate } });
-          }
-          setConfirmEditDate(null);
-        }}
+      <InfoModal
+        visible={Boolean(info)}
+        title={info?.title ?? ''}
+        message={info?.message ?? ''}
+        onClose={() => setInfo(null)}
       />
+
+      <Modal
+        transparent
+        visible={datePickerOpen}
+        animationType="fade"
+        onRequestClose={() => {
+          setDatePickerOpen(false);
+          setDatePickerTarget(null);
+        }}
+      >
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => {
+            setDatePickerOpen(false);
+            setDatePickerTarget(null);
+          }}
+        >
+          <Pressable style={styles.modalCenter} onPress={() => {}}>
+            <GlassCard variant="elevated" style={styles.modalCard}>
+              <View style={styles.datePickerHeader}>
+                <Pressable
+                  style={styles.navArrow}
+                  onPress={() => setDatePickerView(addMonths(datePickerView, -1))}
+                >
+                  <Ionicons name="chevron-back" size={18} color={theme.colors.textSecondary} />
+                </Pressable>
+                <ThemedText type="defaultSemiBold">
+                  {formatMonthLabel(datePickerView)}
+                </ThemedText>
+                <Pressable
+                  style={styles.navArrow}
+                  onPress={() => setDatePickerView(addMonths(datePickerView, 1))}
+                >
+                  <Ionicons name="chevron-forward" size={18} color={theme.colors.textSecondary} />
+                </Pressable>
+              </View>
+              <View style={styles.weekRow}>
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((label) => (
+                  <ThemedText key={label} style={styles.weekLabel}>
+                    {label}
+                  </ThemedText>
+                ))}
+              </View>
+              <View style={styles.calendarGrid}>
+                {calendarCells.map((cell) => {
+                  const isSelected = cell.date === selectedDate;
+                  return (
+                    <Pressable
+                      key={cell.key}
+                      style={[
+                        styles.calendarCell,
+                        !cell.date ? styles.calendarCellDisabled : null,
+                        isSelected ? styles.calendarCellActive : null,
+                      ]}
+                      disabled={!cell.date}
+                      onPress={() => cell.date && applyPickedDate(cell.date)}
+                    >
+                      <ThemedText
+                        style={[
+                          styles.calendarCellText,
+                          !cell.date ? styles.calendarCellTextDisabled : null,
+                          isSelected ? styles.calendarCellTextActive : null,
+                        ]}
+                      >
+                        {cell.label}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </GlassCard>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        transparent
+        visible={Boolean(editComposition)}
+        animationType="fade"
+        onRequestClose={() => setEditComposition(null)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setEditComposition(null)}>
+          <View style={styles.modalCenter}>
+            <GlassCard variant="elevated" style={styles.modalCard}>
+              <ThemedText type="subtitle">
+                Edit entry
+              </ThemedText>
+              {editComposition ? (
+                <View style={styles.formStack}>
+                  <View style={styles.inputGroup}>
+                    <ThemedText style={styles.inputLabel}>Date</ThemedText>
+                    <Pressable
+                      style={styles.inputPressable}
+                      onPress={() => openDatePicker('editComposition', editComposition.date)}
+                    >
+                      <ThemedText style={styles.inputText}>
+                        {editComposition.date || 'YYYY-MM-DD'}
+                      </ThemedText>
+                      <Ionicons name="calendar-outline" size={16} color={theme.colors.mutedText} />
+                    </Pressable>
+                  </View>
+                  {compositionKey === 'weight' ? (
+                    <View style={styles.inputGroup}>
+                      <ThemedText style={styles.inputLabel}>Weight</ThemedText>
+                      <View style={styles.inputWithUnit}>
+                        <TextInput
+                          style={[styles.input, styles.inputField]}
+                          value={editComposition.weight}
+                          onChangeText={(value) =>
+                            setEditComposition((prev) => (prev ? { ...prev, weight: value } : prev))
+                          }
+                          keyboardType="decimal-pad"
+                        />
+                        <ThemedText style={styles.unitText}>
+                          {settings.units === 'metric' ? 'kg' : 'lbs'}
+                        </ThemedText>
+                      </View>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.inputGroup}>
+                        <ThemedText style={styles.inputLabel}>Current weight</ThemedText>
+                        <View style={styles.inputPressable}>
+                          <ThemedText style={styles.inputText}>
+                            {currentWeightLabel}
+                          </ThemedText>
+                        </View>
+                      </View>
+                      <View style={styles.inputRow}>
+                        <View style={styles.inputGroup}>
+                          <ThemedText style={styles.inputLabel}>Waist</ThemedText>
+                          <View style={styles.inputWithUnit}>
+                            <TextInput
+                              style={[styles.input, styles.inputField]}
+                              value={editComposition.waist}
+                              onChangeText={(value) =>
+                                setEditComposition((prev) =>
+                                  prev ? { ...prev, waist: value } : prev,
+                                )
+                              }
+                              keyboardType="decimal-pad"
+                            />
+                            <ThemedText style={styles.unitText}>
+                              {settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                            </ThemedText>
+                          </View>
+                        </View>
+                        <View style={styles.inputGroup}>
+                          <ThemedText style={styles.inputLabel}>Neck</ThemedText>
+                          <View style={styles.inputWithUnit}>
+                            <TextInput
+                              style={[styles.input, styles.inputField]}
+                              value={editComposition.neck}
+                              onChangeText={(value) =>
+                                setEditComposition((prev) =>
+                                  prev ? { ...prev, neck: value } : prev,
+                                )
+                              }
+                              keyboardType="decimal-pad"
+                            />
+                            <ThemedText style={styles.unitText}>
+                              {settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                            </ThemedText>
+                          </View>
+                        </View>
+                      </View>
+                      <View style={styles.inputGroup}>
+                        <ThemedText style={styles.inputLabel}>Hips</ThemedText>
+                        <View style={styles.inputWithUnit}>
+                          <TextInput
+                            style={[styles.input, styles.inputField]}
+                            value={editComposition.hips}
+                            onChangeText={(value) =>
+                              setEditComposition((prev) =>
+                                prev ? { ...prev, hips: value } : prev,
+                              )
+                            }
+                            keyboardType="decimal-pad"
+                          />
+                          <ThemedText style={styles.unitText}>
+                            {settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                          </ThemedText>
+                        </View>
+                      </View>
+                    </>
+                  )}
+                </View>
+              ) : null}
+              <View style={styles.modalActions}>
+                <Pressable
+                  style={styles.modalSecondary}
+                  onPress={() => setEditComposition(null)}
+                >
+                  <ThemedText style={styles.modalSecondaryText}>Cancel</ThemedText>
+                </Pressable>
+                <PrimaryButton
+                  title="Save"
+                  onPress={async () => {
+                    if (!editComposition) return;
+                    const date = editComposition.date.trim();
+                    if (!date) return;
+                    const toNumber = (val: string) => {
+                      const parsed = Number.parseFloat(val);
+                      return Number.isNaN(parsed) ? null : parsed;
+                    };
+                    const weightVal = toNumber(editComposition.weight);
+                    const waist = toNumber(editComposition.waist);
+                    const neck = toNumber(editComposition.neck);
+                    const hips = toNumber(editComposition.hips);
+                    const isFemale = (currentUser?.gender || '').toLowerCase().startsWith('f');
+
+                    if (compositionKey === 'weight') {
+                      if (weightVal === null) return;
+                      await upsertMeasurement({ date, weight: toStorageWeight(weightVal) });
+                      setEditComposition(null);
+                      return;
+                    }
+
+                    if (waist === null || neck === null) return;
+                    if (isFemale && hips === null) return;
+
+                    const payload: MeasurementLog = { date };
+                    const currentWeight = getCurrentWeight(currentUser);
+                    if (typeof currentWeight === 'number') {
+                      payload.weight = currentWeight;
+                    }
+                    payload.waist = toStorageMeasure(waist);
+                    payload.neck = toStorageMeasure(neck);
+                    if (hips !== null) payload.hips = toStorageMeasure(hips);
+                    await upsertMeasurement(payload);
+                    const computedBf = computeBodyFat(payload, currentUser, settings);
+                    if (typeof computedBf === 'number') {
+                      await updateCurrentUser({ bodyFat: computedBf });
+                    }
+                    setEditComposition(null);
+                  }}
+                />
+              </View>
+            </GlassCard>
+          </View>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        transparent
+        visible={Boolean(editMeasurements)}
+        animationType="fade"
+        onRequestClose={() => setEditMeasurements(null)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setEditMeasurements(null)}>
+          <View style={styles.modalCenter}>
+            <GlassCard variant="elevated" style={styles.modalCard}>
+              <ThemedText type="subtitle">Edit measurements</ThemedText>
+              {editMeasurements ? (
+                <View style={styles.formStack}>
+                  <View style={styles.inputGroup}>
+                    <ThemedText style={styles.inputLabel}>Date</ThemedText>
+                    <Pressable
+                      style={styles.inputPressable}
+                      onPress={() => openDatePicker('editMeasurement', editMeasurements.date)}
+                    >
+                      <ThemedText style={styles.inputText}>
+                        {editMeasurements.date || 'YYYY-MM-DD'}
+                      </ThemedText>
+                      <Ionicons name="calendar-outline" size={16} color={theme.colors.mutedText} />
+                    </Pressable>
+                  </View>
+                  <View style={styles.inputGrid}>
+                    <View style={styles.inputGroup}>
+                      <ThemedText style={styles.inputLabel}>
+                        {labelFromKey(measurementKey)}
+                      </ThemedText>
+                      <View style={styles.inputWithUnit}>
+                        <TextInput
+                          style={[styles.input, styles.inputField]}
+                          value={editMeasurements.values[measurementKey]}
+                          onChangeText={(value) =>
+                            setEditMeasurements((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    values: { ...prev.values, [measurementKey]: value },
+                                  }
+                                : prev,
+                            )
+                          }
+                          keyboardType="decimal-pad"
+                        />
+                        <ThemedText style={styles.unitText}>
+                          {settings.measurementUnit === 'cm' ? 'cm' : 'in'}
+                        </ThemedText>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              ) : null}
+              <View style={styles.modalActions}>
+                <Pressable
+                  style={styles.modalSecondary}
+                  onPress={() => setEditMeasurements(null)}
+                >
+                  <ThemedText style={styles.modalSecondaryText}>Cancel</ThemedText>
+                </Pressable>
+                <PrimaryButton
+                  title="Save"
+                  onPress={async () => {
+                    if (!editMeasurements) return;
+                    const date = editMeasurements.date.trim();
+                    if (!date) return;
+                    const toNumber = (val: string) => {
+                      const parsed = Number.parseFloat(val);
+                      return Number.isNaN(parsed) ? null : parsed;
+                    };
+                    const values = editMeasurements.values;
+                    const selectedValue = toNumber(values[measurementKey]);
+                    if (selectedValue === null) return;
+                    await upsertMeasurement({
+                      date,
+                      [measurementKey]: toStorageMeasure(selectedValue),
+                    });
+                    setEditMeasurements(null);
+                  }}
+                />
+              </View>
+            </GlassCard>
+          </View>
+        </Pressable>
+      </Modal>
     </Screen>
   );
+}
+
+type CalendarCell = { key: string; label: string; date: string | null };
+
+function buildCalendarGrid(year: number, month: number): CalendarCell[] {
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const totalCells = Math.ceil((firstDay + daysInMonth) / 7) * 7;
+  const cells: CalendarCell[] = [];
+  for (let i = 0; i < totalCells; i += 1) {
+    const dayNumber = i - firstDay + 1;
+    if (dayNumber < 1 || dayNumber > daysInMonth) {
+      cells.push({ key: `${year}-${month}-${i}`, label: '', date: null });
+      continue;
+    }
+    const date = formatISODate(year, month + 1, dayNumber);
+    cells.push({ key: date, label: String(dayNumber), date });
+  }
+  return cells;
+}
+
+function parseISODate(value: string | undefined): Date | null {
+  if (!value) return null;
+  const parts = value.split('-').map((part) => Number.parseInt(part, 10));
+  if (parts.length !== 3) return null;
+  const [year, month, day] = parts;
+  if (!year || !month || !day) return null;
+  return new Date(year, month - 1, day);
+}
+
+function addMonths(date: Date, delta: number): Date {
+  return new Date(date.getFullYear(), date.getMonth() + delta, 1);
+}
+
+function formatMonthLabel(date: Date): string {
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  return `${months[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+function formatISODate(year: number, month: number, day: number): string {
+  const yyyy = String(year).padStart(4, '0');
+  const mm = String(month).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 function filterByRange(entries: MeasurementLog[], range: RangeKey): MeasurementLog[] {
@@ -530,24 +1324,70 @@ function formatWeight(value: number, settings: { units: string; weightPrecision:
   return `${value.toFixed(precision)} lbs`;
 }
 
-function computeBodyFat(entry: MeasurementLog, user: User | null): number | null {
+function computeBodyFat(
+  entry: MeasurementLog,
+  user: User | null,
+  settings: { measurementUnit: string },
+): number | null {
   if (!user) return null;
   const gender = (user.gender || '').toLowerCase();
-  if (typeof user.heightFeet !== 'number' || typeof user.heightInches !== 'number') return null;
-  const heightIn = user.heightFeet * 12 + user.heightInches;
-  const waist = entry.waist;
-  const neck = entry.neck;
-  const hips = entry.hips;
-  if (!heightIn || typeof waist !== 'number' || typeof neck !== 'number') return null;
+  const feet = typeof user.heightFeet === 'number' ? user.heightFeet : null;
+  const inches = typeof user.heightInches === 'number' ? user.heightInches : null;
+  const heightIn = feet !== null ? feet * 12 + (inches ?? 0) : inches ?? null;
+  if (!heightIn || Number.isNaN(heightIn)) return null;
+  const waistIn = entry.waist;
+  const neckIn = entry.neck;
+  const hipsIn = entry.hips;
+  if (!heightIn || typeof waistIn !== 'number' || typeof neckIn !== 'number') return null;
+
+  const useMetric = settings.measurementUnit === 'cm';
+  const heightCm = heightIn * 2.54;
+  const waistCm = waistIn * 2.54;
+  const neckCm = neckIn * 2.54;
+  const hipsCm = typeof hipsIn === 'number' ? hipsIn * 2.54 : null;
+
   if (gender.startsWith('f') || gender === 'female') {
-    if (typeof hips !== 'number') return null;
-    if (waist + hips - neck <= 0) return null;
+    if (useMetric) {
+      if (hipsCm === null) return null;
+      const denom =
+        1.29579 - 0.35004 * Math.log10(waistCm + hipsCm - neckCm) + 0.221 * Math.log10(heightCm);
+      if (denom <= 0) return null;
+      return 495 / denom - 450;
+    }
+    if (typeof hipsIn !== 'number') return null;
+    if (waistIn + hipsIn - neckIn <= 0) return null;
     return (
-      163.205 * Math.log10(waist + hips - neck) - 97.684 * Math.log10(heightIn) - 78.387
+      163.205 * Math.log10(waistIn + hipsIn - neckIn) -
+      97.684 * Math.log10(heightIn) -
+      78.387
     );
   }
-  if (waist - neck <= 0) return null;
-  return 86.01 * Math.log10(waist - neck) - 70.041 * Math.log10(heightIn) + 36.76;
+  if (useMetric) {
+    if (waistCm - neckCm <= 0) return null;
+    const denom =
+      1.0324 - 0.19077 * Math.log10(waistCm - neckCm) + 0.15456 * Math.log10(heightCm);
+    if (denom <= 0) return null;
+    return 495 / denom - 450;
+  }
+  if (waistIn - neckIn <= 0) return null;
+  return 86.01 * Math.log10(waistIn - neckIn) - 70.041 * Math.log10(heightIn) + 36.76;
+}
+
+function getCurrentWeight(user: User | null): number | null {
+  if (!user) return null;
+  const entries = Array.isArray(user.measurementLogs) ? user.measurementLogs : [];
+  const latest = sortByDateDesc(entries).find((entry) => typeof entry.weight === 'number');
+  if (latest && typeof latest.weight === 'number') return latest.weight;
+  return typeof user.startWeight === 'number' ? user.startWeight : null;
+}
+
+function formatCurrentWeight(
+  user: User | null,
+  settings: { units: string; weightPrecision: number },
+): string {
+  const weight = getCurrentWeight(user);
+  if (typeof weight !== 'number') return '-';
+  return formatWeight(weight, settings);
 }
 
 function labelFromKey(key: string): string {
@@ -590,7 +1430,8 @@ function getCardioSummary(
   let latestDate = '';
   let latestMinutes = 0;
   let latestDistance = 0;
-  let bestPace: number | null = null;
+  let bestPace = 0;
+  let hasBestPace = false;
   let bestPaceLabel = '';
   let bestPaceDate = '';
   let longestLabel = '';
@@ -611,8 +1452,9 @@ function getCardioSummary(
       const label = set.exercise || 'Cardio';
       if (distance > 0) {
         const pace = minutes / distance;
-        if (bestPace === null || pace < bestPace) {
+        if (!hasBestPace || pace < bestPace) {
           bestPace = pace;
+          hasBestPace = true;
           bestPaceLabel = label;
           bestPaceDate = log.date;
         }
@@ -645,11 +1487,11 @@ function getCardioSummary(
   const distanceText = totalDistance > 0 ? `${totalDistance.toFixed(1)} ${distanceUnit}` : '-';
   const bestSessionText =
     bestMinutes > 0
-      ? `${Math.round(bestMinutes)} min${bestDistance > 0 ? ` · ${bestDistance.toFixed(1)} ${distanceUnit}` : ''}`
+      ? `${Math.round(bestMinutes)} min${bestDistance > 0 ? ` - ${bestDistance.toFixed(1)} ${distanceUnit}` : ''}`
       : '-';
   const latestText = latestDate
-    ? `${formatDate(latestDate)} · ${Math.round(latestMinutes)} min${
-        latestDistance > 0 ? ` · ${latestDistance.toFixed(1)} ${distanceUnit}` : ''
+    ? `${formatDate(latestDate)} - ${Math.round(latestMinutes)} min${
+        latestDistance > 0 ? ` - ${latestDistance.toFixed(1)} ${distanceUnit}` : ''
       }`
     : '-';
   const consistencyText = `${weeks.size}/4 weeks`;
@@ -675,17 +1517,15 @@ function getCardioSummary(
     minutesPrev,
   )} min)`;
 
-  const paceText =
-    bestPace === null ? '-' : `${bestPace.toFixed(1)} min/${distanceUnit}`;
-  const paceDetail =
-    bestPace === null
-      ? 'Add distance to calculate pace.'
-      : `${bestPaceLabel} · ${formatDate(bestPaceDate)}`;
+  const paceText = hasBestPace ? `${bestPace.toFixed(1)} min/${distanceUnit}` : '-';
+  const paceDetail = hasBestPace
+    ? `${bestPaceLabel} - ${formatDate(bestPaceDate)}`
+    : 'Add distance to calculate pace.';
   const longestBest =
     bestMinutes > 0
-      ? `${Math.round(bestMinutes)} min${bestDistance > 0 ? ` · ${bestDistance.toFixed(1)} ${distanceUnit}` : ''}`
+      ? `${Math.round(bestMinutes)} min${bestDistance > 0 ? ` - ${bestDistance.toFixed(1)} ${distanceUnit}` : ''}`
       : '-';
-  const longestDetail = longestLabel ? `${longestLabel} · ${formatDate(longestDate)}` : '-';
+  const longestDetail = longestLabel ? `${longestLabel} - ${formatDate(longestDate)}` : '-';
 
   return {
     sessions,
@@ -726,6 +1566,9 @@ const styles = StyleSheet.create({
   rangeRow: {
     marginBottom: theme.spacing.xs,
   },
+  segmentedInline: {
+    marginBottom: theme.spacing.xs,
+  },
   selectRow: {
     borderWidth: 1,
     borderColor: theme.colors.border,
@@ -742,6 +1585,69 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     fontSize: 13,
     fontFamily: 'Outfit-Medium',
+  },
+  formStack: {
+    gap: theme.spacing.sm,
+  },
+  inputRow: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+  },
+  inputGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
+  },
+  inputGroup: {
+    flex: 1,
+    minWidth: 140,
+    gap: theme.spacing.xs,
+  },
+  inputLabel: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: 'rgba(61, 79, 150, 0.9)',
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    color: theme.colors.text,
+    backgroundColor: 'rgba(6, 11, 28, 0.96)',
+    flex: 1,
+  },
+  inputPressable: {
+    borderWidth: 1,
+    borderColor: 'rgba(61, 79, 150, 0.9)',
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    backgroundColor: 'rgba(6, 11, 28, 0.96)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  inputText: {
+    color: theme.colors.text,
+    fontSize: 14,
+    fontFamily: 'Outfit-Medium',
+  },
+  inputField: {
+    flex: 1,
+    paddingRight: theme.spacing.sm,
+  },
+  inputWithUnit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  unitText: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+    minWidth: 32,
+    textAlign: 'right',
   },
   statsGrid: {
     flexDirection: 'row',
@@ -793,26 +1699,56 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: theme.spacing.xs,
   },
-  entryButton: {
+  entryIconButton: {
+    width: 36,
+    height: 36,
     borderWidth: 1,
     borderColor: 'rgba(90, 118, 255, 0.4)',
     borderRadius: theme.radii.sm,
-    paddingVertical: theme.spacing.xs + 2,
-    paddingHorizontal: theme.spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: 'rgba(30, 38, 70, 0.7)',
   },
-  entryButtonText: {
-    color: theme.colors.text,
-    fontSize: 12,
-    fontFamily: 'Outfit-Medium',
-  },
-  entryButtonDanger: {
+  entryIconDanger: {
     borderColor: 'rgba(255, 75, 106, 0.6)',
     backgroundColor: 'rgba(45, 10, 20, 0.7)',
   },
-  entryButtonDangerText: {
-    color: theme.colors.danger,
-    fontSize: 12,
+  chartBars: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xs,
+    paddingBottom: theme.spacing.xs,
+    alignItems: 'flex-end',
+  },
+  chartBarItem: {
+    width: 78,
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  chartBarTrack: {
+    width: '100%',
+    height: 120,
+    borderRadius: 12,
+    backgroundColor: 'rgba(8, 12, 26, 0.65)',
+    borderWidth: 1,
+    borderColor: 'rgba(90, 118, 255, 0.2)',
+    justifyContent: 'flex-end',
+    padding: 4,
+  },
+  chartBarFill: {
+    width: '100%',
+    borderRadius: 10,
+    backgroundColor: theme.colors.accentBlue,
+  },
+  chartLabel: {
+    fontSize: 10,
+    color: theme.colors.mutedText,
+    textAlign: 'center',
+  },
+  chartValue: {
+    fontSize: 11,
+    color: theme.colors.text,
     fontFamily: 'Outfit-Medium',
   },
   performanceControls: {
@@ -894,4 +1830,105 @@ const styles = StyleSheet.create({
   cardioTable: {
     marginTop: theme.spacing.md,
   },
+  datePickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+  },
+  navArrow: {
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(12, 18, 40, 0.7)',
+  },
+  weekRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: theme.spacing.sm,
+  },
+  weekLabel: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 11,
+    color: theme.colors.mutedText,
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: theme.spacing.sm,
+  },
+  calendarCell: {
+    width: '14.2857%',
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(90, 118, 255, 0.2)',
+    backgroundColor: 'rgba(8, 12, 26, 0.6)',
+    marginBottom: theme.spacing.xs,
+  },
+  calendarCellDisabled: {
+    borderColor: 'rgba(90, 118, 255, 0.1)',
+    backgroundColor: 'rgba(8, 12, 26, 0.3)',
+  },
+  calendarCellActive: {
+    borderColor: theme.colors.accentTeal,
+    backgroundColor: 'rgba(124, 255, 196, 0.12)',
+  },
+  calendarCellText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  calendarCellTextDisabled: {
+    color: 'rgba(245, 247, 255, 0.2)',
+  },
+  calendarCellTextActive: {
+    color: theme.colors.accentTeal,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    padding: theme.spacing.lg,
+  },
+  modalCenter: {
+    width: '100%',
+  },
+  modalCard: {
+    gap: theme.spacing.md,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  modalSecondary: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 999,
+    paddingVertical: theme.spacing.xs + 4,
+    paddingHorizontal: theme.spacing.lg,
+    backgroundColor: 'rgba(12, 18, 40, 0.7)',
+  },
+  modalSecondaryText: {
+    fontSize: 13,
+    fontFamily: 'Outfit-Medium',
+    color: theme.colors.text,
+  },
 });
+
+
+
+
+
+
+
+
+

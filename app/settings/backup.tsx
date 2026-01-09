@@ -28,7 +28,7 @@ export default function BackupScreen() {
       const payload = await exportData();
       setJsonText(payload);
       await Share.share({ message: payload });
-    } catch (error) {
+    } catch {
       setInfo({ title: 'Export failed', message: 'Unable to export data.' });
     } finally {
       setBusy(false);
@@ -48,7 +48,7 @@ export default function BackupScreen() {
     try {
       await importData(jsonText);
       setInfo({ title: 'Import complete', message: 'Your data has been restored.' });
-    } catch (error) {
+    } catch {
       setInfo({ title: 'Import failed', message: 'Invalid or corrupted backup data.' });
     } finally {
       setBusy(false);

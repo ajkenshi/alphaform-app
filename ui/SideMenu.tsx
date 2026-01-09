@@ -8,6 +8,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,19 +22,21 @@ type SideMenuProps = {
   onClose: () => void;
 };
 
+type MenuRoute =
+  | '/profile'
+  | '/xp'
+  | '/settings'
+  | '/about';
+
 type MenuItem = {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
-  route?: string;
+  route?: MenuRoute;
   onPress?: () => void;
 };
 
 const NAV_ITEMS: MenuItem[] = [
-  { label: 'Dashboard', icon: 'home-outline', route: '/dashboard' },
-  { label: 'Workouts', icon: 'barbell-outline', route: '/workouts' },
-  { label: 'Progress', icon: 'stats-chart-outline', route: '/progress' },
-  { label: 'Calendar', icon: 'calendar-outline', route: '/measurements' },
-  { label: 'Strength score', icon: 'shield-outline', route: '/strength' },
+  { label: 'Profile', icon: 'person-outline', route: '/profile' },
 ];
 
 const XP_ITEMS: MenuItem[] = [
@@ -43,7 +46,7 @@ const XP_ITEMS: MenuItem[] = [
 const MORE_ITEMS: MenuItem[] = [
   { label: 'Settings', icon: 'settings-outline', route: '/settings' },
   { label: 'Support & feedback', icon: 'chatbubbles-outline' },
-  { label: 'Credits', icon: 'ribbon-outline' },
+  { label: 'About', icon: 'information-circle-outline', route: '/about' },
 ];
 
 export function SideMenu({ visible, onClose }: SideMenuProps) {
@@ -51,7 +54,7 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const progress = useRef(new Animated.Value(0)).current;
-  const panelWidth = Math.min(300, Dimensions.get('window').width * 0.78);
+  const panelWidth = Math.min(320, Dimensions.get('window').width * 0.86);
   const isDragging = useRef(false);
   const [info, setInfo] = useState<{ title: string; message: string } | null>(null);
 
@@ -131,6 +134,13 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
           {...panResponder.panHandlers}
           onStartShouldSetResponder={() => true}
         >
+          <LinearGradient
+            colors={['#141B3B', '#0E1433', '#0B1026']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.panelGlow} pointerEvents="none" />
           <View style={styles.header}>
             <ThemedText type="subtitle" style={styles.brandText}>Alphaform</ThemedText>
             <Pressable style={styles.closeButton} onPress={onClose}>
@@ -201,11 +211,28 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.6)',
   },
   panel: {
-    backgroundColor: 'rgba(5, 9, 26, 0.98)',
+    backgroundColor: '#0B1026',
     paddingHorizontal: theme.spacing.lg,
     paddingBottom: theme.spacing.xl,
     borderRightWidth: 1,
     borderColor: 'rgba(48, 64, 132, 0.9)',
+    borderTopRightRadius: 26,
+    borderBottomRightRadius: 26,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.5,
+    shadowRadius: 24,
+    shadowOffset: { width: 6, height: 0 },
+    elevation: 12,
+  },
+  panelGlow: {
+    position: 'absolute',
+    right: -80,
+    top: -60,
+    width: 220,
+    height: 220,
+    borderRadius: 120,
+    backgroundColor: 'rgba(75, 140, 255, 0.18)',
   },
   header: {
     flexDirection: 'row',
@@ -225,9 +252,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(10, 16, 36, 0.6)',
   },
   section: {
-    marginTop: theme.spacing.md,
+    marginTop: theme.spacing.lg,
   },
   sectionLabel: {
     color: theme.colors.mutedText,
@@ -239,17 +267,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
-    paddingVertical: theme.spacing.sm,
+    paddingVertical: theme.spacing.md,
     paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radii.sm,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(48, 64, 132, 0.9)',
-    backgroundColor: 'rgba(6, 10, 30, 0.96)',
+    borderColor: 'rgba(90, 118, 255, 0.2)',
+    backgroundColor: 'rgba(8, 12, 28, 0.96)',
     marginBottom: theme.spacing.sm,
   },
   itemActive: {
-    borderColor: 'rgba(255, 255, 255, 0.9)',
-    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: 'rgba(18, 26, 48, 0.95)',
   },
   itemText: {
     fontSize: 13,

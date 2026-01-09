@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
@@ -12,9 +12,11 @@ import { DEFAULT_WORKOUT_TEMPLATES, getAllWorkoutTemplates } from '@/core/workou
 
 export default function WorkoutTemplatesScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ mode?: string }>();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const user = useCurrentUser();
+  const showEditBadge = params?.mode === 'edit';
 
   const defaultTemplateIds = useMemo(
     () => new Set(DEFAULT_WORKOUT_TEMPLATES.map((template) => template.id)),
@@ -56,8 +58,15 @@ export default function WorkoutTemplatesScreen() {
             <ThemedText type="title">Workout Templates</ThemedText>
             <ThemedText style={styles.mutedText}>Pick a routine to start fast.</ThemedText>
           </View>
-          <View style={styles.templateBadge}>
-            <ThemedText style={styles.badgeText}>Templates</ThemedText>
+          <View style={styles.headerBadges}>
+            <View style={styles.templateBadge}>
+              <ThemedText style={styles.badgeText}>Templates</ThemedText>
+            </View>
+            {showEditBadge ? (
+              <Pill variant="outline" style={styles.editBadge}>
+                <ThemedText style={styles.editBadgeText}>Edit</ThemedText>
+              </Pill>
+            ) : null}
           </View>
         </View>
         {!user ? (
@@ -107,9 +116,14 @@ export default function WorkoutTemplatesScreen() {
                   </Pressable>
                   <Pressable
                     style={styles.neutralButton}
-                    onPress={() => router.replace({ pathname: '/workout/templates' })}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/workout/new',
+                        params: { templateId: template.id, editTemplateId: template.id },
+                      })
+                    }
                   >
-                    <ThemedText style={styles.neutralButtonText}>My Templates</ThemedText>
+                    <ThemedText style={styles.neutralButtonText}>Edit</ThemedText>
                   </Pressable>
                 </View>
               </View>
@@ -146,6 +160,11 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: theme.spacing.md,
   },
+  headerBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
   templateBadge: {
     borderWidth: 1,
     borderColor: theme.colors.border,
@@ -153,6 +172,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.xs + 1,
     backgroundColor: 'rgba(20, 27, 60, 0.9)',
+  },
+  editBadge: {
+    borderColor: 'rgba(124, 255, 196, 0.4)',
+    backgroundColor: 'rgba(10, 14, 35, 0.5)',
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+  },
+  editBadgeText: {
+    color: theme.colors.accentTeal,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
   },
   badgeText: {
     color: theme.colors.text,

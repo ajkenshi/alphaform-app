@@ -52,7 +52,7 @@ export default function EditWorkoutScreen() {
 
   const groupKeys = useMemo(() => {
     const keys = Object.keys(EXERCISE_LIBRARY);
-    return keys.sort((a, b) => a.localeCompare(b));
+    return GROUP_ORDER.filter((key) => keys.includes(key));
   }, []);
 
   const handleAddWorkset = (cardId: string) => {
@@ -239,7 +239,8 @@ export default function EditWorkoutScreen() {
         <ThemedText type="defaultSemiBold" style={styles.sectionTitle}>Sets of the day</ThemedText>
 
         {cards.map((card) => {
-          const exerciseOptions = card.groupKey ? EXERCISE_LIBRARY[card.groupKey] || [] : [];
+          const exerciseOptions = card.groupKey ? getExercisePickerItems(card.groupKey) : [];
+          const selectedExerciseValue = getBaseIdForVariation(card.exerciseId) ?? card.exerciseId;
           return (
             <View key={card.id} style={styles.exerciseCard}>
               <View style={styles.exerciseHeader}>
@@ -272,11 +273,8 @@ export default function EditWorkoutScreen() {
                         cardId: card.id,
                         kind: 'exercise',
                         title: 'Exercise',
-                        items: exerciseOptions.map((exercise) => ({
-                          label: exercise.name,
-                          value: exercise.id,
-                        })),
-                        selectedValue: card.exerciseId,
+                        items: exerciseOptions,
+                        selectedValue: selectedExerciseValue,
                         searchable: true,
                       });
                     }}
@@ -597,7 +595,27 @@ export default function EditWorkoutScreen() {
               exerciseId: '',
               type: value === 'cardio' ? 'cardio' : 'strength',
             });
-          } else {
+            setPickerState(null);
+            return;
+          }
+          if (pickerState.kind === 'exercise') {
+            const variationGroup = VARIATION_GROUPS.find((group) => group.baseId === value);
+            if (variationGroup) {
+              setPickerState({
+                cardId: pickerState.cardId,
+                kind: 'exerciseVariation',
+                title: variationGroup.title,
+                items: variationGroup.variants,
+                selectedValue: cardExerciseVariationValue(cards, pickerState.cardId),
+                searchable: false,
+              });
+              return;
+            }
+            updateCard(pickerState.cardId, { exerciseId: value });
+            setPickerState(null);
+            return;
+          }
+          if (pickerState.kind === 'exerciseVariation') {
             updateCard(pickerState.cardId, { exerciseId: value });
           }
           setPickerState(null);
@@ -799,9 +817,90 @@ function labelFromGroupKey(key: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+const GROUP_ORDER = ['chest', 'triceps', 'back', 'biceps', 'shoulders', 'legs', 'cardio'] as const;
+type VariationItem = { label: string; value: string };
+type VariationGroup = { baseId: string; title: string; label: string; variants: VariationItem[] };
+
+const VARIATION_GROUPS: VariationGroup[] = [
+  {
+    baseId: 'bench_bb',
+    title: 'Bench Press Variation',
+    label: 'Barbell Bench Press',
+    variants: [
+      { label: 'Flat', value: 'bench_flat_bb' },
+      { label: 'Incline', value: 'bench_incline_bb' },
+      { label: 'Decline', value: 'bench_decline_bb' },
+    ],
+  },
+  {
+    baseId: 'bench_db',
+    title: 'Dumbbell Bench Variation',
+    label: 'Dumbbell Bench Press',
+    variants: [
+      { label: 'Flat', value: 'bench_flat_db' },
+      { label: 'Incline', value: 'bench_incline_db' },
+      { label: 'Decline', value: 'bench_decline_db' },
+    ],
+  },
+  {
+    baseId: 'cable_fly',
+    title: 'Cable Fly Variation',
+    label: 'Cable Fly',
+    variants: [
+      { label: 'High', value: 'cable_fly_high' },
+      { label: 'Middle', value: 'cable_fly_mid' },
+      { label: 'Low', value: 'cable_fly_low' },
+    ],
+  },
+  {
+    baseId: 'push_up_variation',
+    title: 'Push Ups Variation',
+    label: 'Push Ups',
+    variants: [
+      { label: 'Standard', value: 'push_up' },
+      { label: 'Incline', value: 'push_up_incline' },
+      { label: 'Decline', value: 'push_up_decline' },
+    ],
+  },
+];
+
+const VARIATION_VARIANT_IDS = new Set<string>(
+  VARIATION_GROUPS.flatMap((group) => group.variants.map((variant) => variant.value)),
+);
+const VARIATION_BASE_BY_ID = new Map<string, string>(
+  VARIATION_GROUPS.flatMap((group) =>
+    group.variants.map((variant) => [variant.value, group.baseId] as [string, string]),
+  ),
+);
+
+function getBaseIdForVariation(exerciseId: string): string | undefined {
+  return VARIATION_BASE_BY_ID.get(exerciseId);
+}
+
+function getExercisePickerItems(groupKey: string): { label: string; value: string }[] {
+  const exercises = EXERCISE_LIBRARY[groupKey] || [];
+  const items = exercises
+    .filter((exercise) => !VARIATION_VARIANT_IDS.has(exercise.id))
+    .map((exercise) => ({ label: exercise.name, value: exercise.id }));
+  if (groupKey !== 'chest') {
+    return items;
+  }
+  const variationItems = VARIATION_GROUPS.map((group) => ({
+    label: group.label,
+    value: group.baseId,
+  }));
+  return [...variationItems, ...items];
+}
+
+function cardExerciseVariationValue(cards: WorkoutCard[], cardId: string): string | undefined {
+  const card = cards.find((item) => item.id === cardId);
+  if (!card) return undefined;
+  return VARIATION_VARIANT_IDS.has(card.exerciseId) ? card.exerciseId : undefined;
+}
+
 type PickerState = {
   cardId: string;
-  kind: 'group' | 'exercise';
+  kind: 'group' | 'exercise' | 'exerciseVariation';
   title: string;
   items: { label: string; value: string }[];
   selectedValue?: string;

@@ -4,18 +4,22 @@ export type ExerciseEntry = { id: ExerciseId; name: string };
 
 export const EXERCISE_LIBRARY: Record<string, ExerciseEntry[]> = {
   chest: [
-    { id: 'bench_flat_bb', name: 'Barbell Bench Press' },
-    { id: 'bench_flat_db', name: 'Dumbbell Bench Press' },
-    { id: 'bench_incline_bb', name: 'Incline Barbell Bench Press' },
-    { id: 'bench_incline_db', name: 'Incline Dumbbell Bench Press' },
-    { id: 'bench_decline_bb', name: 'Decline Barbell Bench Press' },
+    { id: 'bench_flat_bb', name: 'Barbell Bench Press (Flat)' },
+    { id: 'bench_incline_bb', name: 'Barbell Bench Press (Incline)' },
+    { id: 'bench_decline_bb', name: 'Barbell Bench Press (Decline)' },
+    { id: 'bench_flat_db', name: 'Dumbbell Bench Press (Flat)' },
+    { id: 'bench_incline_db', name: 'Dumbbell Bench Press (Incline)' },
+    { id: 'bench_decline_db', name: 'Dumbbell Bench Press (Decline)' },
     { id: 'machine_chest_press', name: 'Machine Chest Press' },
     { id: 'machine_chest_fly', name: 'Machine Chest Fly' },
     { id: 'bench_flat_db_fly', name: 'Dumbbell Fly' },
     { id: 'chest_dip', name: 'Chest Dips' },
-    { id: 'cable_fly_high_low', name: 'Cable Fly (High to Low)' },
-    { id: 'cable_fly_low_high', name: 'Cable Fly (Low to High)' },
-    { id: 'push_up', name: 'Push Ups' },
+    { id: 'cable_fly_high', name: 'Cable Fly (High)' },
+    { id: 'cable_fly_mid', name: 'Cable Fly (Middle)' },
+    { id: 'cable_fly_low', name: 'Cable Fly (Low)' },
+    { id: 'push_up', name: 'Push Ups (Standard)' },
+    { id: 'push_up_incline', name: 'Push Ups (Incline)' },
+    { id: 'push_up_decline', name: 'Push Ups (Decline)' },
   ],
   back: [
     { id: 'lat_pulldown', name: 'Lat Pulldown' },
@@ -106,8 +110,8 @@ export function getExerciseName(exerciseId: ExerciseId): string | null {
   return null;
 }
 
-export function getAllExercises(): Array<{ id: ExerciseId; name: string; group: string }> {
-  const results: Array<{ id: ExerciseId; name: string; group: string }> = [];
+export function getAllExercises(): { id: ExerciseId; name: string; group: string }[] {
+  const results: { id: ExerciseId; name: string; group: string }[] = [];
   Object.entries(EXERCISE_LIBRARY).forEach(([group, exercises]) => {
     exercises.forEach((exercise) => {
       results.push({ id: exercise.id, name: exercise.name, group });

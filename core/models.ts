@@ -72,10 +72,13 @@ export interface MeasurementLog {
 
 export interface ScheduleItem {
   id: string;
+  days?: number[];
+  dates?: ISODateString[];
   weekday?: number;
   templateId?: string;
   name?: string;
   createdAt?: string;
+  repeat?: 'multi' | 'weekly';
 }
 
 export interface User {

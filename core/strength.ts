@@ -1,7 +1,7 @@
 import type { User, Workset, WorkoutLog } from './models';
 import { sortByDateDesc } from './date';
 
-type StrengthGroupKey = 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'legs';
+export type StrengthGroupKey = 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'legs';
 
 type StrengthScore = {
   score: number;

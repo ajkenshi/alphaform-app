@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import type { Workset } from '@/core/models';
 import { ThemedText } from '@/components/themed-text';
@@ -117,13 +118,18 @@ export default function WorkoutDetailScreen() {
       <GlassCard>
         <View style={styles.actionRow}>
           <Pressable
-            style={styles.secondaryButton}
+            style={styles.iconButton}
             onPress={() => router.push({ pathname: '/workout/edit', params: { date } })}
+            accessibilityLabel="Edit workout"
           >
-            <ThemedText style={styles.secondaryButtonText}>Edit Workout</ThemedText>
+            <Ionicons name="pencil-outline" size={18} color={theme.colors.accentTeal} />
           </Pressable>
-          <Pressable style={styles.dangerButton} onPress={handleDelete}>
-            <ThemedText style={styles.dangerText}>Delete Workout</ThemedText>
+          <Pressable
+            style={[styles.iconButton, styles.iconButtonDanger]}
+            onPress={handleDelete}
+            accessibilityLabel="Delete workout"
+          >
+            <Ionicons name="trash-outline" size={18} color={theme.colors.danger} />
           </Pressable>
         </View>
       </GlassCard>
@@ -203,6 +209,8 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit-Medium',
   },
   actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: theme.spacing.sm,
   },
   groupCard: {
@@ -219,28 +227,19 @@ const styles = StyleSheet.create({
   setLine: {
     color: theme.colors.mutedText,
   },
-  secondaryButton: {
+  iconButton: {
     borderWidth: 1,
     borderColor: 'rgba(124, 255, 196, 0.35)',
-    paddingVertical: theme.spacing.sm + 2,
-    borderRadius: theme.radii.sm,
+    borderRadius: 999,
+    width: 40,
+    height: 40,
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: 'rgba(10, 14, 35, 0.65)',
   },
-  secondaryButtonText: {
-    color: theme.colors.accentTeal,
-    fontFamily: 'Outfit-Medium',
-  },
-  dangerButton: {
-    borderWidth: 1,
+  iconButtonDanger: {
     borderColor: 'rgba(255, 75, 106, 0.6)',
-    paddingVertical: theme.spacing.sm + 2,
-    borderRadius: theme.radii.sm,
-    alignItems: 'center',
     backgroundColor: 'rgba(255, 75, 106, 0.12)',
-  },
-  dangerText: {
-    color: theme.colors.danger,
   },
   mutedText: {
     color: theme.colors.mutedText,

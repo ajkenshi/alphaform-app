@@ -21,6 +21,9 @@ export default function NewWorkoutScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
     templateId?: string;
+    editTemplateId?: string;
+    date?: string;
+    name?: string;
   }>();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
@@ -37,6 +40,16 @@ export default function NewWorkoutScreen() {
   const weightUnit = settings.units === 'metric' ? 'kg' : 'lbs';
   const distanceUnit = settings.units === 'metric' ? 'km' : 'mi';
   const [pickerState, setPickerState] = useState<PickerState | null>(null);
+  const isEditingTemplate = Boolean(params?.editTemplateId);
+
+  useEffect(() => {
+    if (params?.date) {
+      setDate(String(params.date));
+    }
+    if (params?.name) {
+      setName(String(params.name));
+    }
+  }, [params?.date, params?.name]);
 
   useEffect(() => {
     if (!user || !params?.templateId) return;
@@ -45,11 +58,11 @@ export default function NewWorkoutScreen() {
     if (!template) return;
     setCards(cardsFromWorksets(template.worksets || []));
     setName(template.name || '');
-  }, [user, params.templateId]);
+  }, [user, params?.templateId]);
 
   const groupKeys = useMemo(() => {
     const keys = Object.keys(EXERCISE_LIBRARY);
-    return keys.sort((a, b) => a.localeCompare(b));
+    return GROUP_ORDER.filter((key) => keys.includes(key));
   }, []);
 
   const handleAddWorkset = (cardId: string) => {
@@ -180,16 +193,22 @@ export default function NewWorkoutScreen() {
       setMessage('Add at least one workset.');
       return;
     }
-    const template: WorkoutTemplate = {
-      id: generateId('template'),
+    const existing = user.workoutTemplates || [];
+    const editId = params?.editTemplateId ? String(params.editTemplateId) : '';
+    const existingIndex = editId ? existing.findIndex((item) => item.id === editId) : -1;
+    const nextTemplate: WorkoutTemplate = {
+      id: existingIndex >= 0 ? existing[existingIndex].id : generateId('template'),
       name: templateName.trim(),
       worksets: worksets.map((ws) => ({ ...ws })),
-      createdAt: new Date().toISOString(),
+      createdAt: existingIndex >= 0 ? existing[existingIndex].createdAt : new Date().toISOString(),
     };
-    const existing = user.workoutTemplates || [];
-    await updateCurrentUser({ workoutTemplates: [...existing, template] });
+    const nextTemplates =
+      existingIndex >= 0
+        ? existing.map((item, index) => (index === existingIndex ? nextTemplate : item))
+        : [...existing, nextTemplate];
+    await updateCurrentUser({ workoutTemplates: nextTemplates });
     setTemplateName('');
-    setMessage('Template saved.');
+    setMessage(existingIndex >= 0 ? 'Template updated.' : 'Template saved.');
   };
 
   if (!hydrated || loading) {
@@ -218,9 +237,16 @@ export default function NewWorkoutScreen() {
             <ThemedText type="title">New Workout</ThemedText>
             <ThemedText style={styles.mutedText}>{user ? user.name : 'No user selected'}</ThemedText>
           </View>
-          <Pill variant="neutral" style={styles.sessionBadge}>
-            <ThemedText style={styles.badgeText}>Today&apos;s session</ThemedText>
-          </Pill>
+          <View style={styles.badgeRow}>
+            <Pill variant="neutral" style={styles.sessionBadge}>
+              <ThemedText style={styles.badgeText}>Today&apos;s session</ThemedText>
+            </Pill>
+            {isEditingTemplate ? (
+              <Pill variant="outline" style={styles.editBadge}>
+                <ThemedText style={styles.editBadgeText}>Editing template</ThemedText>
+              </Pill>
+            ) : null}
+          </View>
         </View>
 
         <ThemedText style={styles.label}>Date</ThemedText>
@@ -244,7 +270,8 @@ export default function NewWorkoutScreen() {
         <ThemedText type="defaultSemiBold" style={styles.sectionTitle}>Sets of the day</ThemedText>
 
         {cards.map((card) => {
-          const exerciseOptions = card.groupKey ? EXERCISE_LIBRARY[card.groupKey] || [] : [];
+          const exerciseOptions = card.groupKey ? getExercisePickerItems(card.groupKey) : [];
+          const selectedExerciseValue = getBaseIdForVariation(card.exerciseId) ?? card.exerciseId;
           return (
             <View key={card.id} style={styles.exerciseCard}>
               <View style={styles.exerciseHeader}>
@@ -277,11 +304,8 @@ export default function NewWorkoutScreen() {
                         cardId: card.id,
                         kind: 'exercise',
                         title: 'Exercise',
-                        items: exerciseOptions.map((exercise) => ({
-                          label: exercise.name,
-                          value: exercise.id,
-                        })),
-                        selectedValue: card.exerciseId,
+                        items: exerciseOptions,
+                        selectedValue: selectedExerciseValue,
                         searchable: true,
                       });
                     }}
@@ -616,7 +640,27 @@ export default function NewWorkoutScreen() {
               exerciseId: '',
               type: value === 'cardio' ? 'cardio' : 'strength',
             });
-          } else {
+            setPickerState(null);
+            return;
+          }
+          if (pickerState.kind === 'exercise') {
+            const variationGroup = VARIATION_GROUPS.find((group) => group.baseId === value);
+            if (variationGroup) {
+              setPickerState({
+                cardId: pickerState.cardId,
+                kind: 'exerciseVariation',
+                title: variationGroup.title,
+                items: variationGroup.variants,
+                selectedValue: cardExerciseVariationValue(cards, pickerState.cardId),
+                searchable: false,
+              });
+              return;
+            }
+            updateCard(pickerState.cardId, { exerciseId: value });
+            setPickerState(null);
+            return;
+          }
+          if (pickerState.kind === 'exerciseVariation') {
             updateCard(pickerState.cardId, { exerciseId: value });
           }
           setPickerState(null);
@@ -651,11 +695,26 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: theme.spacing.md,
   },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.xs,
+    alignItems: 'center',
+  },
   sessionBadge: {
     backgroundColor: 'rgba(20, 27, 60, 0.9)',
   },
   badgeText: {
     color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  editBadge: {
+    borderColor: 'rgba(124, 255, 196, 0.4)',
+    backgroundColor: 'rgba(10, 14, 35, 0.5)',
+  },
+  editBadgeText: {
+    color: theme.colors.accentTeal,
     fontSize: 12,
     fontFamily: 'Outfit-Medium',
   },
@@ -830,9 +889,90 @@ function labelFromGroupKey(key: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+const GROUP_ORDER = ['chest', 'triceps', 'back', 'biceps', 'shoulders', 'legs', 'cardio'] as const;
+type VariationItem = { label: string; value: string };
+type VariationGroup = { baseId: string; title: string; label: string; variants: VariationItem[] };
+
+const VARIATION_GROUPS: VariationGroup[] = [
+  {
+    baseId: 'bench_bb',
+    title: 'Bench Press Variation',
+    label: 'Barbell Bench Press',
+    variants: [
+      { label: 'Flat', value: 'bench_flat_bb' },
+      { label: 'Incline', value: 'bench_incline_bb' },
+      { label: 'Decline', value: 'bench_decline_bb' },
+    ],
+  },
+  {
+    baseId: 'bench_db',
+    title: 'Dumbbell Bench Variation',
+    label: 'Dumbbell Bench Press',
+    variants: [
+      { label: 'Flat', value: 'bench_flat_db' },
+      { label: 'Incline', value: 'bench_incline_db' },
+      { label: 'Decline', value: 'bench_decline_db' },
+    ],
+  },
+  {
+    baseId: 'cable_fly',
+    title: 'Cable Fly Variation',
+    label: 'Cable Fly',
+    variants: [
+      { label: 'High', value: 'cable_fly_high' },
+      { label: 'Middle', value: 'cable_fly_mid' },
+      { label: 'Low', value: 'cable_fly_low' },
+    ],
+  },
+  {
+    baseId: 'push_up_variation',
+    title: 'Push Ups Variation',
+    label: 'Push Ups',
+    variants: [
+      { label: 'Standard', value: 'push_up' },
+      { label: 'Incline', value: 'push_up_incline' },
+      { label: 'Decline', value: 'push_up_decline' },
+    ],
+  },
+];
+
+const VARIATION_VARIANT_IDS = new Set<string>(
+  VARIATION_GROUPS.flatMap((group) => group.variants.map((variant) => variant.value)),
+);
+const VARIATION_BASE_BY_ID = new Map<string, string>(
+  VARIATION_GROUPS.flatMap((group) =>
+    group.variants.map((variant) => [variant.value, group.baseId] as [string, string]),
+  ),
+);
+
+function getBaseIdForVariation(exerciseId: string): string | undefined {
+  return VARIATION_BASE_BY_ID.get(exerciseId);
+}
+
+function getExercisePickerItems(groupKey: string): { label: string; value: string }[] {
+  const exercises = EXERCISE_LIBRARY[groupKey] || [];
+  const items = exercises
+    .filter((exercise) => !VARIATION_VARIANT_IDS.has(exercise.id))
+    .map((exercise) => ({ label: exercise.name, value: exercise.id }));
+  if (groupKey !== 'chest') {
+    return items;
+  }
+  const variationItems = VARIATION_GROUPS.map((group) => ({
+    label: group.label,
+    value: group.baseId,
+  }));
+  return [...variationItems, ...items];
+}
+
+function cardExerciseVariationValue(cards: WorkoutCard[], cardId: string): string | undefined {
+  const card = cards.find((item) => item.id === cardId);
+  if (!card) return undefined;
+  return VARIATION_VARIANT_IDS.has(card.exerciseId) ? card.exerciseId : undefined;
+}
+
 type PickerState = {
   cardId: string;
-  kind: 'group' | 'exercise';
+  kind: 'group' | 'exercise' | 'exerciseVariation';
   title: string;
   items: { label: string; value: string }[];
   selectedValue?: string;
