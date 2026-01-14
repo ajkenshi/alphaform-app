@@ -14,7 +14,7 @@ type TabConfig = {
   icon: keyof typeof Ionicons.glyphMap;
 };
 
-const TAB_CONFIG: Record<string, TabConfig> = {
+export const TAB_CONFIG: Record<string, TabConfig> = {
   dashboard: { label: 'Dashboard', icon: 'home-outline' },
   workouts: { label: 'Workouts', icon: 'barbell' },
   measurements: { label: 'Calendar', icon: 'calendar-outline' },
@@ -22,8 +22,8 @@ const TAB_CONFIG: Record<string, TabConfig> = {
   strength: { label: 'Strength', icon: 'fitness-outline' },
 };
 
-const ORDER = ['workouts', 'measurements', 'dashboard', 'progress', 'strength'] as const;
-const CENTER_ROUTE = 'dashboard';
+export const ORDER = ['workouts', 'measurements', 'dashboard', 'progress', 'strength'] as const;
+export const CENTER_ROUTE = 'dashboard';
 
 export function GlassTabBar({ state, descriptors: _descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();

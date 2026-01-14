@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { WorkoutLog, Workset } from '@/core/models';
 import { EXERCISE_LIBRARY } from '@/core/exerciseLibrary';
 import { formatDateDisplay, sortByDateDesc } from '@/core/date';
+import { formatCardioDistance, formatDurationMinutes } from '@/core/cardio';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { theme } from '@/ui/theme';
@@ -13,6 +14,7 @@ import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { ConfirmModal } from '@/ui/ConfirmModal';
+import { StaticTabBar } from '@/ui/StaticTabBar';
 
 type GroupedWorksets = Record<string, Record<string, Workset[]>>;
 
@@ -134,6 +136,7 @@ export default function WorkoutHistoryScreen() {
       currentUserName={user?.name}
       onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
       scroll
+      floatingFooter={<StaticTabBar />}
     >
       <View style={styles.topRow}>
         <Pressable style={styles.backButton} onPress={() => router.back()}>
@@ -286,9 +289,7 @@ export default function WorkoutHistoryScreen() {
                       return (
                         <ThemedText key={`${exerciseId}-${index}`} style={styles.setLine}>
                           {set.type === 'cardio'
-                            ? `Set ${setIndex}: ${set.durationMinutes} min${
-                                set.distance ? ` - ${formatDistance(set.distance, settings)}` : ''
-                              }`
+                            ? formatCardioLine(set, settings, setIndex)
                             : `${setIndex} reps x ${formatWeight(set.weight, settings)}`}
                         </ThemedText>
                       );
@@ -347,11 +348,21 @@ function formatWeight(value: number, settings: { units: string; weightPrecision:
   return `${value.toFixed(precision)} lbs`;
 }
 
-function formatDistance(value: number, settings: { units: string }): string {
-  if (settings.units === 'metric') {
-    return `${value.toFixed(1)} km`;
+function formatCardioLine(
+  set: Workset,
+  settings: { units: string },
+  setIndex: number,
+): string {
+  const durationLabel = formatDurationMinutes(set.durationMinutes);
+  const distanceValue = typeof set.distance === 'number' ? set.distance : null;
+  const distanceLabel =
+    distanceValue !== null && distanceValue > 0
+      ? formatCardioDistance(distanceValue, set.exerciseId, settings.units)
+      : '';
+  if (!distanceLabel) {
+    return `Set ${setIndex}: ${durationLabel}`;
   }
-  return `${value.toFixed(1)} mi`;
+  return `Set ${setIndex}: ${durationLabel} - ${distanceLabel}`;
 }
 
 function sumVolume(worksets: Workset[]): number {

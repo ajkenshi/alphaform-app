@@ -2,8 +2,9 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import { Redirect, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts } from 'expo-font';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -36,40 +37,69 @@ export default function RootLayout() {
   const showLoading = loading || !hydrated || !fontsLoaded;
   const showOnboarding = hydrated && userCount === 0;
 
+  const navTheme = useMemo(() => {
+    const base = colorScheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        background: theme.colors.background,
+        card: theme.colors.background,
+        border: theme.colors.border,
+        text: theme.colors.text,
+      },
+    };
+  }, [colorScheme]);
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      {showLoading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" />
-          <ThemedText type="subtitle">Loading...</ThemedText>
-        </View>
-      ) : error ? (
-        <View style={styles.centered}>
-          <ThemedText type="subtitle">Something went wrong.</ThemedText>
-          <ThemedText>{error}</ThemedText>
-          <Pressable style={styles.retryButton} onPress={() => void hydrate()}>
-            <ThemedText style={styles.retryText}>Retry</ThemedText>
-          </Pressable>
-        </View>
-      ) : (
-        <>
-          {showOnboarding ? <Redirect href="/onboarding" /> : null}
-          <Stack>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-            <Stack.Screen name="about" options={{ headerShown: false, title: 'About' }} />
-            <Stack.Screen name="settings/backup" options={{ title: 'Backup' }} />
-            <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
-            <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
-          </Stack>
-          <StatusBar style="auto" />
-        </>
-      )}
-    </ThemeProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <ThemeProvider value={navTheme}>
+        {showLoading ? (
+          <View style={styles.centered}>
+            <ActivityIndicator size="large" />
+            <ThemedText type="subtitle">Loading...</ThemedText>
+          </View>
+        ) : error ? (
+          <View style={styles.centered}>
+            <ThemedText type="subtitle">Something went wrong.</ThemedText>
+            <ThemedText>{error}</ThemedText>
+            <Pressable style={styles.retryButton} onPress={() => void hydrate()}>
+              <ThemedText style={styles.retryText}>Retry</ThemedText>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            {showOnboarding ? <Redirect href="/onboarding" /> : null}
+            <Stack
+              screenOptions={{
+                contentStyle: { backgroundColor: theme.colors.background },
+              }}
+            >
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+              <Stack.Screen name="xp" options={{ headerShown: false }} />
+              <Stack.Screen name="workout/new" options={{ headerShown: false }} />
+              <Stack.Screen name="workout/edit" options={{ headerShown: false }} />
+              <Stack.Screen name="workout/history" options={{ headerShown: false }} />
+              <Stack.Screen name="workout/templates" options={{ headerShown: false }} />
+              <Stack.Screen name="workout/[date]" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/backup" options={{ title: 'Backup' }} />
+              <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
+              <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+            </Stack>
+            <StatusBar style="auto" />
+          </>
+        )}
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
   centered: {
     flex: 1,
     alignItems: 'center',

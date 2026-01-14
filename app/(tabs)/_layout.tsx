@@ -2,12 +2,14 @@ import { Tabs } from 'expo-router';
 import React from 'react';
 
 import { GlassTabBar } from '@/ui/GlassTabBar';
+import { theme } from '@/ui/theme';
 
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        sceneContainerStyle: { backgroundColor: theme.colors.background },
         tabBarStyle: { backgroundColor: 'transparent', borderTopWidth: 0, position: 'absolute' },
       }}
       tabBar={(props) => <GlassTabBar {...props} />}
@@ -43,6 +45,12 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="support"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
         name="progress"
         options={{
           title: 'Progress',
@@ -52,6 +60,12 @@ export default function TabLayout() {
         name="strength"
         options={{
           title: 'Strength',
+        }}
+      />
+      <Tabs.Screen
+        name="about"
+        options={{
+          href: null,
         }}
       />
       <Tabs.Screen

@@ -11,6 +11,7 @@ import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Pill } from '@/ui/Pill';
 
 type Units = 'imperial' | 'metric';
 type GoalMode = 'lose' | 'gain';
@@ -39,6 +40,7 @@ export default function OnboardingScreen() {
   const [heightInches, setHeightInches] = useState('');
   const [heightCm, setHeightCm] = useState('');
   const [currentWeight, setCurrentWeight] = useState('');
+  const [goalWeight, setGoalWeight] = useState('');
 
   useEffect(() => {
     if (!hydrated || loading) return;
@@ -75,6 +77,7 @@ export default function OnboardingScreen() {
     const cleanName = sanitizeText(displayName, 50);
     const parsedAge = toNumberSafe(age, { min: 5, max: 120, allowZero: false });
     const parsedWeight = toNumberSafe(currentWeight, { min: 1, max: 2000, allowZero: false });
+    const parsedGoalWeight = toNumberSafe(goalWeight, { min: 1, max: 2000, allowZero: false });
 
     if (!cleanName) {
       setMessage('Display name is required.');
@@ -86,6 +89,10 @@ export default function OnboardingScreen() {
     }
     if (parsedWeight === null) {
       setMessage('Enter a valid current weight.');
+      return;
+    }
+    if (parsedGoalWeight === null) {
+      setMessage('Enter a valid goal weight.');
       return;
     }
 
@@ -122,6 +129,7 @@ export default function OnboardingScreen() {
       heightFeet: parsedFeet,
       heightInches: parsedInches,
       startWeight: parsedWeight,
+      goalWeight: parsedGoalWeight,
     });
     router.replace({ pathname: '/(tabs)/workouts' });
   };
@@ -137,11 +145,28 @@ export default function OnboardingScreen() {
   return (
     <Screen currentUserName={null} scroll>
       <GlassCard variant="elevated">
-        <ThemedText type="title">Create your account</ThemedText>
-        <ThemedText type="subtitle">Start your AlphaForm profile</ThemedText>
+        <ThemedText type="title">Welcome to AlphaForm</ThemedText>
+        <ThemedText type="subtitle">Let’s set up your profile in a few steps.</ThemedText>
+        <View style={styles.stepRow}>
+          {['Access', 'Basics', 'Goals'].map((label, index) => (
+            <Pill
+              key={label}
+              variant={step === index ? 'active' : 'neutral'}
+              style={styles.stepPill}
+            >
+              <ThemedText style={step === index ? styles.stepTextActive : styles.stepText}>
+                {label}
+              </ThemedText>
+            </Pill>
+          ))}
+        </View>
 
         {step === 0 ? (
           <View style={styles.section}>
+            <ThemedText style={styles.sectionTitle}>Get started</ThemedText>
+            <ThemedText style={styles.mutedText}>
+              Choose how you’d like to sign in. We’ll keep your data on device until you export it.
+            </ThemedText>
             <Pressable style={styles.authButton} onPress={handleAuthContinue}>
               <Ionicons name="logo-apple" size={18} color={theme.colors.text} />
               <ThemedText style={styles.authText}>Continue with Apple</ThemedText>
@@ -188,7 +213,7 @@ export default function OnboardingScreen() {
               <Pressable style={styles.secondaryButton} onPress={() => setStep(0)}>
                 <ThemedText style={styles.secondaryButtonText}>Back</ThemedText>
               </Pressable>
-              <PrimaryButton title="Next" onPress={handleBasicsNext} />
+              <PrimaryButton title="Next" onPress={handleBasicsNext} style={styles.primaryButton} />
             </View>
           </View>
         ) : null}
@@ -249,11 +274,23 @@ export default function OnboardingScreen() {
               placeholderTextColor={theme.colors.mutedText}
               keyboardType="numeric"
             />
+            <TextInput
+              style={styles.input}
+              value={goalWeight}
+              onChangeText={setGoalWeight}
+              placeholder={`Goal weight (${weightLabel})`}
+              placeholderTextColor={theme.colors.mutedText}
+              keyboardType="numeric"
+            />
             <View style={styles.buttonRow}>
               <Pressable style={styles.secondaryButton} onPress={() => setStep(1)}>
                 <ThemedText style={styles.secondaryButtonText}>Back</ThemedText>
               </Pressable>
-              <PrimaryButton title="Create account" onPress={handleCreate} />
+              <PrimaryButton
+                title="Create account"
+                onPress={handleCreate}
+                style={styles.primaryButton}
+              />
             </View>
           </View>
         ) : null}
@@ -265,6 +302,25 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
+  stepRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.xs,
+    marginTop: theme.spacing.sm,
+  },
+  stepPill: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  stepText: {
+    fontSize: 12,
+    color: theme.colors.mutedText,
+  },
+  stepTextActive: {
+    fontSize: 12,
+    color: theme.colors.textOnAccent,
+    fontFamily: 'Outfit-Medium',
+  },
   section: {
     gap: theme.spacing.md,
     marginTop: theme.spacing.sm,
@@ -273,6 +329,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'Outfit-SemiBold',
     color: theme.colors.text,
+  },
+  mutedText: {
+    color: theme.colors.mutedText,
+    fontSize: 13,
   },
   input: {
     borderWidth: 1,
@@ -314,6 +374,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
+    justifyContent: 'space-between',
   },
   secondaryButton: {
     borderWidth: 1,
@@ -322,10 +383,15 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.xs + 4,
     paddingHorizontal: theme.spacing.lg,
     backgroundColor: 'rgba(12, 18, 40, 0.7)',
+    minWidth: 90,
+    alignItems: 'center',
   },
   secondaryButtonText: {
     fontSize: 13,
     fontFamily: 'Outfit-Medium',
     color: theme.colors.text,
+  },
+  primaryButton: {
+    minWidth: 110,
   },
 });

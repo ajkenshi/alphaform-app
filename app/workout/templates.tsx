@@ -1,20 +1,28 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import DraggableFlatList, {
+  type RenderItemParams,
+} from 'react-native-draggable-flatlist';
 
 import { ThemedText } from '@/components/themed-text';
+import { ConfirmModal } from '@/ui/ConfirmModal';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
+import { StaticTabBar } from '@/ui/StaticTabBar';
 import { DEFAULT_WORKOUT_TEMPLATES, getAllWorkoutTemplates } from '@/core/workoutTemplates';
+import type { WorkoutTemplate } from '@/core/models';
 
 export default function WorkoutTemplatesScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ mode?: string }>();
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
+  const updateCurrentUser = useAppStore((state) => state.updateCurrentUser);
   const user = useCurrentUser();
   const showEditBadge = params?.mode === 'edit';
 
@@ -22,15 +30,13 @@ export default function WorkoutTemplatesScreen() {
     () => new Set(DEFAULT_WORKOUT_TEMPLATES.map((template) => template.id)),
     [],
   );
-  const templates = useMemo(() => {
-    const list = getAllWorkoutTemplates(user);
-    return [...list].sort((a, b) => {
-      const aDefault = defaultTemplateIds.has(a.id);
-      const bDefault = defaultTemplateIds.has(b.id);
-      if (aDefault !== bDefault) return aDefault ? -1 : 1;
-      return (a.createdAt || '').localeCompare(b.createdAt || '');
-    });
-  }, [defaultTemplateIds, user]);
+  const templates = useMemo(() => getAllWorkoutTemplates(user), [user]);
+  const [editTemplates, setEditTemplates] = useState<WorkoutTemplate[]>(templates);
+  const [deleteTarget, setDeleteTarget] = useState<WorkoutTemplate | null>(null);
+
+  useEffect(() => {
+    setEditTemplates(templates);
+  }, [templates]);
 
   if (!hydrated || loading) {
     return (
@@ -40,11 +46,122 @@ export default function WorkoutTemplatesScreen() {
     );
   }
 
+  const handleDeleteTemplate = (template: WorkoutTemplate) => {
+    if (!user) return;
+    const hiddenTemplateIds = new Set(user.hiddenTemplateIds ?? []);
+    const workoutTemplateOrder = (user.workoutTemplateOrder ?? []).filter(
+      (id) => id !== template.id,
+    );
+    const isDefault = defaultTemplateIds.has(template.id);
+    if (isDefault) {
+      hiddenTemplateIds.add(template.id);
+      updateCurrentUser({
+        hiddenTemplateIds: Array.from(hiddenTemplateIds),
+        workoutTemplateOrder,
+      });
+      return;
+    }
+    const nextTemplates = user.workoutTemplates.filter((item) => item.id !== template.id);
+    updateCurrentUser({
+      workoutTemplates: nextTemplates,
+      hiddenTemplateIds: Array.from(hiddenTemplateIds),
+      workoutTemplateOrder,
+    });
+  };
+
+  const handleReorder = (nextTemplates: WorkoutTemplate[]) => {
+    setEditTemplates(nextTemplates);
+    updateCurrentUser({ workoutTemplateOrder: nextTemplates.map((item) => item.id) });
+  };
+
+  const renderTemplateCard = ({ item, drag, isActive }: RenderItemParams<WorkoutTemplate>) => {
+    const isDefault = defaultTemplateIds.has(item.id);
+    const preview = item.worksets.slice(0, 4);
+    const remaining = item.worksets.length - preview.length;
+
+    return (
+      <View
+        key={item.id}
+        style={[styles.templateCard, isActive ? styles.templateCardActive : null]}
+      >
+        <View style={styles.templateHeader}>
+          <View style={styles.templateHeaderText}>
+            <ThemedText type="defaultSemiBold" style={styles.templateTitle} numberOfLines={1}>
+              {item.name}
+            </ThemedText>
+            <ThemedText style={styles.mutedText}>{item.worksets.length} exercises</ThemedText>
+          </View>
+          <View style={styles.templateHeaderActions}>
+            <Pill variant={isDefault ? 'outline' : 'neutral'} style={styles.templateBadgePill}>
+              <ThemedText style={styles.badgeText}>{isDefault ? 'Default' : 'Custom'}</ThemedText>
+            </Pill>
+            {showEditBadge ? (
+              <Pressable
+                onLongPress={drag}
+                style={styles.dragHandle}
+                accessibilityRole="button"
+                accessibilityLabel="Reorder template"
+              >
+                <Ionicons name="reorder-three-outline" size={20} color={theme.colors.mutedText} />
+              </Pressable>
+            ) : null}
+            {showEditBadge ? (
+              <Pressable
+                style={styles.deleteIconButton}
+                onPress={() => setDeleteTarget(item)}
+                accessibilityRole="button"
+                accessibilityLabel="Delete template"
+              >
+                <Ionicons name="trash-outline" size={16} color={theme.colors.danger} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+        <View style={styles.previewCard}>
+          {preview.length === 0 ? (
+            <ThemedText style={styles.mutedText}>No exercises listed yet.</ThemedText>
+          ) : (
+            preview.map((workset) => (
+              <ThemedText key={`${item.id}-${workset.exerciseId}`} style={styles.previewItem}>
+                {workset.exercise}
+              </ThemedText>
+            ))
+          )}
+          {remaining > 0 ? <ThemedText style={styles.mutedText}>+{remaining} more</ThemedText> : null}
+        </View>
+        {!showEditBadge ? (
+          <View style={styles.buttonRow}>
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() =>
+                router.replace({ pathname: '/workout/new', params: { templateId: item.id } })
+              }
+            >
+              <ThemedText style={styles.secondaryButtonText}>Use template</ThemedText>
+            </Pressable>
+            <Pressable
+              style={styles.neutralButton}
+              onPress={() =>
+                router.push({
+                  pathname: '/workout/new',
+                  params: { templateId: item.id, editTemplateId: item.id },
+                })
+              }
+            >
+              <ThemedText style={styles.neutralButtonText}>Edit</ThemedText>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+
   return (
     <Screen
       currentUserName={user?.name}
       onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
       scroll
+      floatingFooter={<StaticTabBar />}
     >
       <View style={styles.topRow}>
         <Pressable style={styles.backButton} onPress={() => router.back()}>
@@ -73,64 +190,39 @@ export default function WorkoutTemplatesScreen() {
           <ThemedText style={styles.mutedText}>Create a user first.</ThemedText>
         ) : templates.length === 0 ? (
           <ThemedText style={styles.mutedText}>No templates yet.</ThemedText>
+        ) : showEditBadge ? (
+          <DraggableFlatList
+            data={editTemplates}
+            keyExtractor={(item) => item.id}
+            renderItem={renderTemplateCard}
+            onDragEnd={({ data }) => handleReorder(data)}
+            scrollEnabled={false}
+            activationDistance={6}
+            ItemSeparatorComponent={() => <View style={styles.itemSeparator} />}
+          />
         ) : (
-          templates.map((template) => {
-            const isDefault = defaultTemplateIds.has(template.id);
-            const preview = template.worksets.slice(0, 4);
-            const remaining = template.worksets.length - preview.length;
-            return (
-              <View key={template.id} style={styles.templateCard}>
-                <View style={styles.templateHeader}>
-                  <View>
-                    <ThemedText type="defaultSemiBold">{template.name}</ThemedText>
-                    <ThemedText style={styles.mutedText}>
-                      {template.worksets.length} exercises
-                    </ThemedText>
-                  </View>
-                  <Pill variant={isDefault ? 'outline' : 'neutral'} style={styles.templateBadgePill}>
-                    <ThemedText style={styles.badgeText}>{isDefault ? 'Default' : 'Custom'}</ThemedText>
-                  </Pill>
-                </View>
-                <View style={styles.previewCard}>
-                  {preview.length === 0 ? (
-                    <ThemedText style={styles.mutedText}>No exercises listed yet.</ThemedText>
-                  ) : (
-                    preview.map((workset) => (
-                      <ThemedText key={workset.exerciseId} style={styles.previewItem}>
-                        {workset.exercise}
-                      </ThemedText>
-                    ))
-                  )}
-                  {remaining > 0 ? (
-                    <ThemedText style={styles.mutedText}>+{remaining} more</ThemedText>
-                  ) : null}
-                </View>
-                <View style={styles.buttonRow}>
-                  <Pressable
-                    style={styles.secondaryButton}
-                    onPress={() =>
-                      router.replace({ pathname: '/workout/new', params: { templateId: template.id } })
-                    }
-                  >
-                    <ThemedText style={styles.secondaryButtonText}>Use template</ThemedText>
-                  </Pressable>
-                  <Pressable
-                    style={styles.neutralButton}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/workout/new',
-                        params: { templateId: template.id, editTemplateId: template.id },
-                      })
-                    }
-                  >
-                    <ThemedText style={styles.neutralButtonText}>Edit</ThemedText>
-                  </Pressable>
-                </View>
-              </View>
-            );
-          })
+          templates.map((template, index) =>
+            renderTemplateCard({
+              item: template,
+              drag: () => {},
+              isActive: false,
+              getIndex: () => index,
+            }),
+          )
         )}
       </GlassCard>
+      <ConfirmModal
+        visible={Boolean(deleteTarget)}
+        title="Delete template?"
+        message="This will remove the template from your list. Default templates can be restored later."
+        confirmText="Delete"
+        cancelText="Cancel"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) handleDeleteTemplate(deleteTarget);
+          setDeleteTarget(null);
+        }}
+      />
     </Screen>
   );
 }
@@ -199,13 +291,46 @@ const styles = StyleSheet.create({
   },
   templateHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: theme.spacing.sm,
+  },
+  templateHeaderText: {
+    flex: 1,
+    minWidth: 0,
+    paddingRight: theme.spacing.sm,
+  },
+  templateTitle: {
+    flexShrink: 1,
+  },
+  templateHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
   },
   templateBadgePill: {
     paddingHorizontal: theme.spacing.sm,
     paddingVertical: theme.spacing.xs,
+  },
+  dragHandle: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 999,
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10, 14, 35, 0.45)',
+  },
+  deleteIconButton: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 75, 106, 0.4)',
+    borderRadius: 999,
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(40, 12, 20, 0.45)',
   },
   previewCard: {
     borderRadius: theme.radii.sm,
@@ -251,5 +376,11 @@ const styles = StyleSheet.create({
   },
   mutedText: {
     color: theme.colors.mutedText,
+  },
+  templateCardActive: {
+    opacity: 0.9,
+  },
+  itemSeparator: {
+    height: theme.spacing.sm,
   },
 });

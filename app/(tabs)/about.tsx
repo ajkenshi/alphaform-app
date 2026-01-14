@@ -18,7 +18,7 @@ export default function AboutScreen() {
     <Screen currentUserName={null} scroll>
       <GlassCard variant="elevated">
         <View style={styles.header}>
-          <Image source={require('../assets/images/icon.png')} style={styles.logo} />
+          <Image source={require('../../assets/images/icon.png')} style={styles.logo} />
           <View>
             <ThemedText type="title" style={styles.brandTitle}>ALPHAFORM</ThemedText>
             <ThemedText style={styles.mutedText}>Train smarter. Track better.</ThemedText>

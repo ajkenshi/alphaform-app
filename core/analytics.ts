@@ -1,5 +1,6 @@
 import type { MeasurementLog, User, Workset } from './models';
 import { isISODateString } from './date';
+import { formatCardioDistance, formatDurationMinutes } from './cardio';
 
 type WorkoutStats = {
   totalWorkouts: number;
@@ -145,7 +146,11 @@ function daysAgoISO(days: number): string {
 
 export function formatWorkoutSetLabel(set: Workset): string {
   if (set.type === 'cardio') {
-    return `${set.durationMinutes} min${set.distance ? ` - ${set.distance} distance` : ''}`;
+    const durationText = formatDurationMinutes(set.durationMinutes);
+    const distanceText = set.distance
+      ? ` - ${formatCardioDistance(set.distance, set.exerciseId, 'imperial')}`
+      : '';
+    return `${durationText}${distanceText}`;
   }
   return `${set.reps} reps - ${set.weight} weight`;
 }

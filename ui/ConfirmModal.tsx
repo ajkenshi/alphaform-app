@@ -1,4 +1,4 @@
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassCard } from '@/ui/GlassCard';
@@ -25,6 +25,8 @@ export function ConfirmModal({
   onCancel,
 }: ConfirmModalProps) {
   const isDanger = /remove|delete/i.test(confirmText);
+  const { width } = useWindowDimensions();
+  const isCompact = width < 360;
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onCancel}>
@@ -33,7 +35,7 @@ export function ConfirmModal({
           <GlassCard variant="elevated" style={styles.card}>
             <ThemedText type="subtitle">{title}</ThemedText>
             <ThemedText style={styles.message}>{message}</ThemedText>
-            <View style={styles.actions}>
+            <View style={[styles.actions, isCompact ? styles.actionsCompact : null]}>
               <Pressable style={styles.secondaryButton} onPress={onCancel}>
                 <ThemedText style={styles.secondaryButtonText}>{cancelText}</ThemedText>
               </Pressable>
@@ -42,7 +44,11 @@ export function ConfirmModal({
                   <ThemedText style={styles.dangerButtonText}>{confirmText}</ThemedText>
                 </Pressable>
               ) : (
-                <PrimaryButton title={confirmText} onPress={onConfirm} />
+                <PrimaryButton
+                  title={confirmText}
+                  onPress={onConfirm}
+                  style={[styles.primaryButton, isCompact ? styles.primaryButtonCompact : null]}
+                />
               )}
             </View>
           </GlassCard>
@@ -72,16 +78,32 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
+    justifyContent: 'space-between',
     gap: theme.spacing.sm,
+  },
+  actionsCompact: {
+    flexDirection: 'column',
+  },
+  primaryButton: {
+    flex: 1,
+    borderRadius: 999,
+    minHeight: 44,
+  },
+  primaryButtonCompact: {
+    width: '100%',
   },
   secondaryButton: {
     borderWidth: 1,
     borderColor: theme.colors.border,
     borderRadius: 999,
-    paddingVertical: theme.spacing.xs + 4,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: theme.spacing.md - 2,
     paddingHorizontal: theme.spacing.lg,
     backgroundColor: 'rgba(12, 18, 40, 0.7)',
+    flex: 1,
   },
   secondaryButtonText: {
     fontSize: 13,
@@ -92,11 +114,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 75, 106, 0.6)',
     borderRadius: 999,
-    paddingVertical: theme.spacing.xs + 4,
+    minHeight: 44,
+    paddingVertical: theme.spacing.md - 2,
     paddingHorizontal: theme.spacing.lg,
     backgroundColor: 'rgba(70, 12, 24, 0.8)',
     alignItems: 'center',
     justifyContent: 'center',
+    flex: 1,
   },
   dangerButtonText: {
     fontSize: 13,

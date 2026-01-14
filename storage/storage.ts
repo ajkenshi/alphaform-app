@@ -152,6 +152,8 @@ export function createUser(
     measurementLogs: [],
     schedules: [],
     workoutTemplates: [],
+    workoutTemplateOrder: [],
+    hiddenTemplateIds: [],
   };
 
   const nextUsers = { ...data.users, [id]: user };
@@ -295,6 +297,12 @@ function sanitizeUsers(input: any): Record<string, User> {
               };
             })
             .filter((template: WorkoutTemplate) => template.worksets.length > 0)
+        : [],
+      workoutTemplateOrder: Array.isArray(raw.workoutTemplateOrder)
+        ? raw.workoutTemplateOrder.filter((id: string) => typeof id === 'string')
+        : [],
+      hiddenTemplateIds: Array.isArray(raw.hiddenTemplateIds)
+        ? raw.hiddenTemplateIds.filter((id: string) => typeof id === 'string')
         : [],
     };
     users[user.id] = user;

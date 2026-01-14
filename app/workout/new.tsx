@@ -2,10 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { EXERCISE_LIBRARY, getExerciseName } from '@/core/exerciseLibrary';
-import type { WorkoutTemplate, Workset } from '@/core/models';
+import { EXERCISE_LIBRARY, getBodyweightLoadFactor, getExerciseName } from '@/core/exerciseLibrary';
+import type { StrengthLoadType, User, WorkoutTemplate, Workset } from '@/core/models';
 import { normalizeWorkoutLog, normalizeWorkset } from '@/core/validation';
 import { todayISO } from '@/core/date';
+import {
+  formatCardioDistance,
+  formatDurationMinutes,
+  getCardioDistanceLabel,
+  isStairClimber,
+  parseDurationInput,
+} from '@/core/cardio';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { generateId } from '@/core/ids';
@@ -38,11 +45,14 @@ export default function NewWorkoutScreen() {
   const [cards, setCards] = useState<WorkoutCard[]>(() => [createEmptyCard()]);
   const [templateName, setTemplateName] = useState('');
   const weightUnit = settings.units === 'metric' ? 'kg' : 'lbs';
-  const distanceUnit = settings.units === 'metric' ? 'km' : 'mi';
   const [pickerState, setPickerState] = useState<PickerState | null>(null);
-  const isEditingTemplate = Boolean(params?.editTemplateId);
+  const [editTemplateId, setEditTemplateId] = useState<string | null>(null);
+  const isEditingTemplate = Boolean(editTemplateId);
 
   useEffect(() => {
+    if (params?.editTemplateId) {
+      setEditTemplateId(String(params.editTemplateId));
+    }
     if (params?.date) {
       setDate(String(params.date));
     }
@@ -60,6 +70,16 @@ export default function NewWorkoutScreen() {
     setName(template.name || '');
   }, [user, params?.templateId]);
 
+  useEffect(() => {
+    if (!user || !editTemplateId) return;
+    const templateId = editTemplateId;
+    const template = getAllWorkoutTemplates(user).find((item) => item.id === templateId);
+    if (!template) return;
+    setCards(cardsFromWorksets(template.worksets || []));
+    setName(template.name || '');
+    setTemplateName(template.name || '');
+  }, [user, editTemplateId]);
+
   const groupKeys = useMemo(() => {
     const keys = Object.keys(EXERCISE_LIBRARY);
     return GROUP_ORDER.filter((key) => keys.includes(key));
@@ -75,8 +95,8 @@ export default function NewWorkoutScreen() {
           return card;
         }
         if (card.type === 'cardio') {
-          let minutes = toNumber(card.durationMinutes);
-          let distance = toNumber(card.distance);
+          let minutes = parseDurationInput(card.durationMinutes);
+          let distance = parseDistanceInput(card.distance, card.exerciseId);
           if (card.sets.length > 0) {
             const last = card.sets[card.sets.length - 1];
             minutes = typeof last.durationMinutes === 'number' ? last.durationMinutes : minutes;
@@ -95,26 +115,32 @@ export default function NewWorkoutScreen() {
                 distance: distance ?? undefined,
               },
             ],
-            durationMinutes: String(minutes),
-            distance: distance ? String(distance) : '',
+            durationMinutes: formatDurationMinutes(minutes),
+            distance: typeof distance === 'number' ? formatDistanceInputValue(distance, card.exerciseId) : '',
           };
         }
         let repsValue = toNumber(card.reps);
         let weightValue = toNumber(card.weight);
+        const loadType = getLoadTypeForCard(card);
+        const requiresWeight = !isBodyweightExercise(card.exerciseId) || loadType !== 'bodyweight';
         if (card.sets.length > 0) {
           const last = card.sets[card.sets.length - 1];
           repsValue = typeof last.reps === 'number' ? last.reps : repsValue;
           weightValue = typeof last.weight === 'number' ? last.weight : weightValue;
         }
-        if (!repsValue || !weightValue) {
-          setMessage('Enter reps and weight.');
+        const safeWeight = typeof weightValue === 'number' ? weightValue : undefined;
+        if (!repsValue || (requiresWeight && typeof safeWeight !== 'number')) {
+          setMessage(requiresWeight ? 'Enter reps and weight.' : 'Enter reps.');
           return card;
         }
         return {
           ...card,
-          sets: [...card.sets, { reps: repsValue, weight: weightValue }],
+          sets: [
+            ...card.sets,
+            { reps: repsValue, weight: requiresWeight ? safeWeight : undefined },
+          ],
           reps: String(repsValue),
-          weight: String(weightValue),
+          weight: requiresWeight ? String(safeWeight) : '',
         };
       }),
     );
@@ -160,7 +186,7 @@ export default function NewWorkoutScreen() {
       setMessage('Create a user first.');
       return;
     }
-    const worksets = buildWorksets(cards);
+    const worksets = buildWorksets(cards, user);
     if (!worksets.length) {
       setMessage('Add at least one workset.');
       return;
@@ -188,16 +214,18 @@ export default function NewWorkoutScreen() {
       setMessage('Enter a template name.');
       return;
     }
-    const worksets = buildWorksets(cards);
+    const detailedWorksets = buildWorksets(cards, user);
+    const worksets = detailedWorksets.length ? detailedWorksets : buildTemplateWorksets(cards, user);
     if (!worksets.length) {
-      setMessage('Add at least one workset.');
+      setMessage('Add at least one exercise.');
       return;
     }
     const existing = user.workoutTemplates || [];
-    const editId = params?.editTemplateId ? String(params.editTemplateId) : '';
-    const existingIndex = editId ? existing.findIndex((item) => item.id === editId) : -1;
+    const existingIndex = editTemplateId
+      ? existing.findIndex((item) => item.id === editTemplateId)
+      : -1;
     const nextTemplate: WorkoutTemplate = {
-      id: existingIndex >= 0 ? existing[existingIndex].id : generateId('template'),
+      id: editTemplateId ?? generateId('template'),
       name: templateName.trim(),
       worksets: worksets.map((ws) => ({ ...ws })),
       createdAt: existingIndex >= 0 ? existing[existingIndex].createdAt : new Date().toISOString(),
@@ -208,7 +236,11 @@ export default function NewWorkoutScreen() {
         : [...existing, nextTemplate];
     await updateCurrentUser({ workoutTemplates: nextTemplates });
     setTemplateName('');
-    setMessage(existingIndex >= 0 ? 'Template updated.' : 'Template saved.');
+    if (existingIndex >= 0) {
+      router.replace({ pathname: '/workout/templates', params: { mode: 'edit' } });
+      return;
+    }
+    setMessage('Template saved.');
   };
 
   if (!hydrated || loading) {
@@ -258,12 +290,20 @@ export default function NewWorkoutScreen() {
           placeholderTextColor={theme.colors.mutedText}
           autoCapitalize="none"
         />
-        <ThemedText style={styles.label}>Workout name (optional)</ThemedText>
+        <ThemedText style={styles.label}>
+          {isEditingTemplate ? 'Template name' : 'Workout name (optional)'}
+        </ThemedText>
         <TextInput
           style={styles.input}
-          value={name}
-          onChangeText={setName}
-          placeholder="Workout name (optional)"
+          value={isEditingTemplate ? templateName : name}
+          onChangeText={(value) => {
+            if (isEditingTemplate) {
+              setTemplateName(value);
+            } else {
+              setName(value);
+            }
+          }}
+          placeholder={isEditingTemplate ? 'Template name' : 'Workout name (optional)'}
           placeholderTextColor={theme.colors.mutedText}
         />
 
@@ -272,6 +312,14 @@ export default function NewWorkoutScreen() {
         {cards.map((card) => {
           const exerciseOptions = card.groupKey ? getExercisePickerItems(card.groupKey) : [];
           const selectedExerciseValue = getBaseIdForVariation(card.exerciseId) ?? card.exerciseId;
+          const isBodyweight = isBodyweightExercise(card.exerciseId);
+          const loadType = getLoadTypeForCard(card);
+          const requiresWeight = !isBodyweight || loadType !== 'bodyweight';
+          const weightPlaceholder = getWeightPlaceholder(card, weightUnit);
+          const cardioDistanceLabel = getCardioDistanceLabel(card.exerciseId, settings.units);
+          const isStair = isStairClimber(card.exerciseId);
+          const distanceStep = isStair ? 1 : 0.1;
+          const distancePrecision = isStair ? 0 : 1;
           return (
             <View key={card.id} style={styles.exerciseCard}>
               <View style={styles.exerciseHeader}>
@@ -319,6 +367,26 @@ export default function NewWorkoutScreen() {
                   <ThemedText style={styles.removeButtonText}>X</ThemedText>
                 </Pressable>
               </View>
+              {card.type === 'strength' && isBodyweight ? (
+                <Pressable
+                  style={styles.loadTypeRow}
+                  onPress={() =>
+                    setPickerState({
+                      cardId: card.id,
+                      kind: 'loadType',
+                      title: 'Load type',
+                      items: LOAD_TYPE_OPTIONS,
+                      selectedValue: loadType,
+                      searchable: false,
+                    })
+                  }
+                >
+                  <ThemedText style={styles.loadTypeLabel}>Load type</ThemedText>
+                  <Pill variant="outline" style={styles.loadTypePill}>
+                    <ThemedText style={styles.loadTypePillText}>{labelFromLoadType(loadType)}</ThemedText>
+                  </Pill>
+                </Pressable>
+              ) : null}
 
               {card.type === 'cardio' ? (
                 card.sets.length === 0 ? (
@@ -328,7 +396,7 @@ export default function NewWorkoutScreen() {
                         style={styles.stepperButton}
                         onPress={() =>
                           updateCard(card.id, {
-                            durationMinutes: adjustNumber(card.durationMinutes, -1, 0),
+                            durationMinutes: adjustDurationInput(card.durationMinutes, -1),
                           })
                         }
                       >
@@ -338,15 +406,15 @@ export default function NewWorkoutScreen() {
                         style={styles.stepperInput}
                         value={card.durationMinutes}
                         onChangeText={(value) => updateCard(card.id, { durationMinutes: value })}
-                        placeholder="Minutes"
+                        placeholder="MM:SS"
                         placeholderTextColor={theme.colors.mutedText}
-                        keyboardType="numeric"
+                        keyboardType="numbers-and-punctuation"
                       />
                       <Pressable
                         style={styles.stepperButton}
                         onPress={() =>
                           updateCard(card.id, {
-                            durationMinutes: adjustNumber(card.durationMinutes, 1, 0),
+                            durationMinutes: adjustDurationInput(card.durationMinutes, 1),
                           })
                         }
                       >
@@ -358,7 +426,7 @@ export default function NewWorkoutScreen() {
                         style={styles.stepperButton}
                         onPress={() =>
                           updateCard(card.id, {
-                            distance: adjustNumber(card.distance, -0.1, 0, 1),
+                            distance: adjustDistanceInput(card.distance, -distanceStep, card.exerciseId, distancePrecision),
                           })
                         }
                       >
@@ -368,7 +436,7 @@ export default function NewWorkoutScreen() {
                         style={styles.stepperInput}
                         value={card.distance}
                         onChangeText={(value) => updateCard(card.id, { distance: value })}
-                        placeholder={`Distance (${distanceUnit})`}
+                        placeholder={card.exerciseId ? cardioDistanceLabel : 'Distance'}
                         placeholderTextColor={theme.colors.mutedText}
                         keyboardType="numeric"
                       />
@@ -376,7 +444,7 @@ export default function NewWorkoutScreen() {
                         style={styles.stepperButton}
                         onPress={() =>
                           updateCard(card.id, {
-                            distance: adjustNumber(card.distance, 0.1, 0, 1),
+                            distance: adjustDistanceInput(card.distance, distanceStep, card.exerciseId, distancePrecision),
                           })
                         }
                       >
@@ -401,13 +469,15 @@ export default function NewWorkoutScreen() {
                           </Pressable>
                           <TextInput
                             style={styles.stepperInput}
-                            value={formatSetValue(set.durationMinutes)}
+                            value={formatDurationMinutes(set.durationMinutes)}
                             onChangeText={(value) =>
-                              updateSet(card.id, index, { durationMinutes: toNumber(value) ?? 0 })
+                              updateSet(card.id, index, {
+                                durationMinutes: parseDurationInput(value) ?? 0,
+                              })
                             }
-                            placeholder="Minutes"
+                            placeholder="MM:SS"
                             placeholderTextColor={theme.colors.mutedText}
-                            keyboardType="numeric"
+                            keyboardType="numbers-and-punctuation"
                           />
                           <Pressable
                             style={styles.stepperButton}
@@ -425,7 +495,7 @@ export default function NewWorkoutScreen() {
                             style={styles.stepperButton}
                             onPress={() =>
                               updateSet(card.id, index, {
-                                distance: adjustNumeric(set.distance, -0.1, 0, 1),
+                                distance: adjustNumeric(set.distance, -distanceStep, 0, distancePrecision),
                               })
                             }
                           >
@@ -433,11 +503,13 @@ export default function NewWorkoutScreen() {
                           </Pressable>
                           <TextInput
                             style={styles.stepperInput}
-                            value={formatSetValue(set.distance)}
+                            value={formatDistanceInputValue(set.distance, card.exerciseId)}
                             onChangeText={(value) =>
-                              updateSet(card.id, index, { distance: toNumber(value) ?? undefined })
+                              updateSet(card.id, index, {
+                                distance: parseDistanceInput(value, card.exerciseId) ?? undefined,
+                              })
                             }
-                            placeholder={`Distance (${distanceUnit})`}
+                            placeholder={card.exerciseId ? cardioDistanceLabel : 'Distance'}
                             placeholderTextColor={theme.colors.mutedText}
                             keyboardType="numeric"
                           />
@@ -445,7 +517,7 @@ export default function NewWorkoutScreen() {
                             style={styles.stepperButton}
                             onPress={() =>
                               updateSet(card.id, index, {
-                                distance: adjustNumeric(set.distance, 0.1, 0, 1),
+                                distance: adjustNumeric(set.distance, distanceStep, 0, distancePrecision),
                               })
                             }
                           >
@@ -490,11 +562,13 @@ export default function NewWorkoutScreen() {
                       <ThemedText style={styles.stepperButtonText}>+</ThemedText>
                     </Pressable>
                   </View>
-                  <View style={styles.stepperField}>
+                  <View style={[styles.stepperField, !requiresWeight ? styles.stepperDisabled : null]}>
                     <Pressable
                       style={styles.stepperButton}
                       onPress={() =>
-                        updateCard(card.id, { weight: adjustNumber(card.weight, -5, 0) })
+                        requiresWeight
+                          ? updateCard(card.id, { weight: adjustNumber(card.weight, -5, 0) })
+                          : undefined
                       }
                     >
                       <ThemedText style={styles.stepperButtonText}>-</ThemedText>
@@ -503,14 +577,17 @@ export default function NewWorkoutScreen() {
                       style={styles.stepperInput}
                       value={card.weight}
                       onChangeText={(value) => updateCard(card.id, { weight: value })}
-                      placeholder={`Weight (${weightUnit})`}
+                      placeholder={weightPlaceholder}
                       placeholderTextColor={theme.colors.mutedText}
                       keyboardType="numeric"
+                      editable={requiresWeight}
                     />
                     <Pressable
                       style={styles.stepperButton}
                       onPress={() =>
-                        updateCard(card.id, { weight: adjustNumber(card.weight, 5, 0) })
+                        requiresWeight
+                          ? updateCard(card.id, { weight: adjustNumber(card.weight, 5, 0) })
+                          : undefined
                       }
                     >
                       <ThemedText style={styles.stepperButtonText}>+</ThemedText>
@@ -553,38 +630,43 @@ export default function NewWorkoutScreen() {
                           <ThemedText style={styles.stepperButtonText}>+</ThemedText>
                         </Pressable>
                       </View>
-                      <View style={styles.stepperField}>
-                        <Pressable
-                          style={styles.stepperButton}
-                          onPress={() =>
-                            updateSet(card.id, index, {
-                              weight: adjustNumeric(set.weight, -5, 0),
-                            })
-                          }
-                        >
-                          <ThemedText style={styles.stepperButtonText}>-</ThemedText>
-                        </Pressable>
-                        <TextInput
-                          style={styles.stepperInput}
-                          value={formatSetValue(set.weight)}
-                          onChangeText={(value) =>
-                            updateSet(card.id, index, { weight: toNumber(value) ?? 0 })
-                          }
-                          placeholder={`Weight (${weightUnit})`}
-                          placeholderTextColor={theme.colors.mutedText}
-                          keyboardType="numeric"
-                        />
-                        <Pressable
-                          style={styles.stepperButton}
-                          onPress={() =>
-                            updateSet(card.id, index, {
-                              weight: adjustNumeric(set.weight, 5, 0),
-                            })
-                          }
-                        >
-                          <ThemedText style={styles.stepperButtonText}>+</ThemedText>
-                        </Pressable>
-                      </View>
+                        <View style={[styles.stepperField, !requiresWeight ? styles.stepperDisabled : null]}>
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              requiresWeight
+                                ? updateSet(card.id, index, {
+                                    weight: adjustNumeric(set.weight, -5, 0),
+                                  })
+                                : undefined
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                          </Pressable>
+                          <TextInput
+                            style={styles.stepperInput}
+                            value={formatSetValue(set.weight)}
+                            onChangeText={(value) =>
+                              updateSet(card.id, index, { weight: toNumber(value) ?? 0 })
+                            }
+                            placeholder={weightPlaceholder}
+                            placeholderTextColor={theme.colors.mutedText}
+                            keyboardType="numeric"
+                            editable={requiresWeight}
+                          />
+                          <Pressable
+                            style={styles.stepperButton}
+                            onPress={() =>
+                              requiresWeight
+                                ? updateSet(card.id, index, {
+                                    weight: adjustNumeric(set.weight, 5, 0),
+                                  })
+                                : undefined
+                            }
+                          >
+                            <ThemedText style={styles.stepperButtonText}>+</ThemedText>
+                          </Pressable>
+                        </View>
                       <Pressable
                         style={styles.setRemoveButton}
                         onPress={() => removeSet(card.id, index)}
@@ -609,21 +691,27 @@ export default function NewWorkoutScreen() {
         {message ? <ThemedText style={styles.messageText}>{message}</ThemedText> : null}
       </GlassCard>
 
-      <PrimaryButton title="Save day and update AlphaForm" onPress={handleSave} />
+      {isEditingTemplate ? (
+        <PrimaryButton title="Save template changes" onPress={handleSaveTemplate} />
+      ) : (
+        <PrimaryButton title="Save day and update AlphaForm" onPress={handleSave} />
+      )}
 
-      <GlassCard>
-        <ThemedText type="subtitle">Save as template</ThemedText>
-        <TextInput
-          style={styles.input}
-          value={templateName}
-          onChangeText={setTemplateName}
-          placeholder="Template name"
-          placeholderTextColor={theme.colors.mutedText}
-        />
-        <Pressable style={styles.secondaryButton} onPress={handleSaveTemplate}>
-          <ThemedText style={styles.secondaryButtonText}>Save Template</ThemedText>
-        </Pressable>
-      </GlassCard>
+      {!isEditingTemplate ? (
+        <GlassCard>
+          <ThemedText type="subtitle">Save as template</ThemedText>
+          <TextInput
+            style={styles.input}
+            value={templateName}
+            onChangeText={setTemplateName}
+            placeholder="Template name"
+            placeholderTextColor={theme.colors.mutedText}
+          />
+          <Pressable style={styles.secondaryButton} onPress={handleSaveTemplate}>
+            <ThemedText style={styles.secondaryButtonText}>Save Template</ThemedText>
+          </Pressable>
+        </GlassCard>
+      ) : null}
 
       <PickerSheet
         visible={Boolean(pickerState)}
@@ -639,6 +727,7 @@ export default function NewWorkoutScreen() {
               groupKey: value,
               exerciseId: '',
               type: value === 'cardio' ? 'cardio' : 'strength',
+              loadType: undefined,
             });
             setPickerState(null);
             return;
@@ -656,14 +745,26 @@ export default function NewWorkoutScreen() {
               });
               return;
             }
-            updateCard(pickerState.cardId, { exerciseId: value });
+            updateCard(pickerState.cardId, {
+              exerciseId: value,
+              loadType: getDefaultLoadType(value),
+            });
             setPickerState(null);
             return;
           }
           if (pickerState.kind === 'exerciseVariation') {
-            updateCard(pickerState.cardId, { exerciseId: value });
+            updateCard(pickerState.cardId, {
+              exerciseId: value,
+              loadType: getDefaultLoadType(value),
+            });
+            setPickerState(null);
+            return;
           }
-          setPickerState(null);
+          if (pickerState.kind === 'loadType') {
+            updateCard(pickerState.cardId, { loadType: value as StrengthLoadType });
+            setPickerState(null);
+            return;
+          }
         }}
       />
     </Screen>
@@ -728,6 +829,32 @@ const styles = StyleSheet.create({
   },
   label: {
     color: theme.colors.mutedText,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  loadTypeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs + 2,
+    backgroundColor: 'rgba(10, 14, 35, 0.65)',
+  },
+  loadTypeLabel: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  loadTypePill: {
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: 'rgba(12, 18, 40, 0.85)',
+  },
+  loadTypePillText: {
+    color: theme.colors.text,
     fontSize: 12,
     fontFamily: 'Outfit-Medium',
   },
@@ -804,6 +931,9 @@ const styles = StyleSheet.create({
     borderRadius: theme.radii.sm,
     padding: theme.spacing.xs,
     backgroundColor: 'rgba(10, 14, 35, 0.65)',
+  },
+  stepperDisabled: {
+    opacity: 0.55,
   },
   stepperButton: {
     width: 28,
@@ -890,12 +1020,44 @@ function labelFromGroupKey(key: string): string {
 }
 
 const GROUP_ORDER = ['chest', 'triceps', 'back', 'biceps', 'shoulders', 'legs', 'cardio'] as const;
+const BODYWEIGHT_EXERCISES = new Set<string>([
+  'push_up',
+  'push_up_incline',
+  'push_up_decline',
+  'chest_dip',
+  'triceps_dip',
+  'bench_dip',
+  'pull_up',
+  'chin_up',
+  'squat_bw',
+  'lunge_bw',
+  'bulgarian_split_bw',
+  'step_up_bw',
+  'goblet_squat_bw',
+  'single_leg_rdl_bw',
+  'good_morning_bw',
+  'hip_thrust_bw',
+  'glute_bridge_bw',
+  'nordic_curl',
+]);
+const LOAD_TYPE_OPTIONS: { label: string; value: StrengthLoadType }[] = [
+  { label: 'Bodyweight', value: 'bodyweight' },
+  { label: 'Weighted', value: 'weighted' },
+  { label: 'Assisted', value: 'assisted' },
+];
 type VariationItem = { label: string; value: string };
-type VariationGroup = { baseId: string; title: string; label: string; variants: VariationItem[] };
+type VariationGroup = {
+  baseId: string;
+  groupKey: string;
+  title: string;
+  label: string;
+  variants: VariationItem[];
+};
 
 const VARIATION_GROUPS: VariationGroup[] = [
   {
     baseId: 'bench_bb',
+    groupKey: 'chest',
     title: 'Bench Press Variation',
     label: 'Barbell Bench Press',
     variants: [
@@ -906,6 +1068,7 @@ const VARIATION_GROUPS: VariationGroup[] = [
   },
   {
     baseId: 'bench_db',
+    groupKey: 'chest',
     title: 'Dumbbell Bench Variation',
     label: 'Dumbbell Bench Press',
     variants: [
@@ -916,6 +1079,7 @@ const VARIATION_GROUPS: VariationGroup[] = [
   },
   {
     baseId: 'cable_fly',
+    groupKey: 'chest',
     title: 'Cable Fly Variation',
     label: 'Cable Fly',
     variants: [
@@ -926,6 +1090,7 @@ const VARIATION_GROUPS: VariationGroup[] = [
   },
   {
     baseId: 'push_up_variation',
+    groupKey: 'chest',
     title: 'Push Ups Variation',
     label: 'Push Ups',
     variants: [
@@ -934,7 +1099,320 @@ const VARIATION_GROUPS: VariationGroup[] = [
       { label: 'Decline', value: 'push_up_decline' },
     ],
   },
-];
+  {
+    baseId: 'seated_cable_row_variation',
+    groupKey: 'back',
+    title: 'Seated Cable Row Grip',
+    label: 'Seated Cable Row',
+    variants: [
+      { label: 'Standard', value: 'seated_cable_row_std' },
+      { label: 'Wide', value: 'seated_cable_row_wide' },
+      { label: 'Close', value: 'seated_cable_row_close' },
+    ],
+  },
+  {
+    baseId: 'lat_pulldown_variation',
+    groupKey: 'back',
+    title: 'Lat Pulldown Grip',
+    label: 'Lat Pulldown',
+    variants: [
+      { label: 'Standard', value: 'lat_pulldown_std' },
+      { label: 'Wide', value: 'lat_pulldown_wide' },
+      { label: 'Close', value: 'lat_pulldown_close' },
+    ],
+  },
+  {
+    baseId: 'bb_curl_variation',
+    groupKey: 'biceps',
+    title: 'Barbell Curl Variation',
+    label: 'Barbell Curl',
+    variants: [
+      { label: 'Standing', value: 'bb_curl_standing' },
+      { label: 'Preacher', value: 'bb_curl_preacher' },
+      { label: 'Reverse', value: 'bb_curl_reverse' },
+      { label: 'Spider', value: 'bb_curl_spider' },
+    ],
+  },
+  {
+    baseId: 'db_curl_variation',
+    groupKey: 'biceps',
+    title: 'Dumbbell Curl Variation',
+    label: 'Dumbbell Curl',
+    variants: [
+      { label: 'Standing', value: 'db_curl_standing' },
+      { label: 'Seated', value: 'db_curl_seated' },
+      { label: 'Alternating', value: 'db_curl_alternating' },
+      { label: 'Preacher', value: 'db_curl_preacher' },
+      { label: 'Preacher-One Arm', value: 'db_curl_preacher_one_arm' },
+      { label: 'Reverse', value: 'db_curl_reverse' },
+      { label: 'One Arm', value: 'db_curl_one_arm' },
+    ],
+  },
+  {
+    baseId: 'db_hammer_variation',
+    groupKey: 'biceps',
+    title: 'Dumbbell Hammer Curl Variation',
+    label: 'Dumbbell Hammer Curl',
+    variants: [
+      { label: 'Standing', value: 'db_hammer_standing' },
+      { label: 'Seated', value: 'db_hammer_seated' },
+      { label: 'Alternating', value: 'db_hammer_alternating' },
+      { label: 'Preacher', value: 'db_hammer_preacher' },
+      { label: 'Preacher-One Arm', value: 'db_hammer_preacher_one_arm' },
+      { label: 'One Arm', value: 'db_hammer_one_arm' },
+    ],
+  },
+  {
+    baseId: 'ez_curl_variation',
+    groupKey: 'biceps',
+    title: 'EZ-Bar Curl Variation',
+    label: 'EZ-Bar Curl',
+    variants: [
+      { label: 'Standing', value: 'ez_curl_standing' },
+      { label: 'Preacher', value: 'ez_curl_preacher' },
+      { label: 'Reverse', value: 'ez_curl_reverse' },
+      { label: 'Spider', value: 'ez_curl_spider' },
+    ],
+  },
+  {
+    baseId: 'cable_bicep_variation',
+    groupKey: 'biceps',
+    title: 'Cable Bicep Curl Variation',
+    label: 'Cable Bicep Curl',
+    variants: [
+      { label: 'Straight Bar', value: 'cable_curl_straight' },
+      { label: 'One Arm', value: 'cable_curl_one_arm' },
+      { label: 'Rope', value: 'cable_curl_rope' },
+      { label: 'Preacher-Straight Bar', value: 'cable_curl_preacher_straight' },
+      { label: 'Preacher-One Arm', value: 'cable_curl_preacher_one_arm' },
+      { label: 'Reverse', value: 'cable_curl_reverse' },
+    ],
+  },
+  {
+    baseId: 'pushdown_variation',
+    groupKey: 'triceps',
+    title: 'Cable Pushdown Variation',
+    label: 'Cable Pushdown',
+    variants: [
+      { label: 'Bar', value: 'pushdown_bar' },
+      { label: 'Rope', value: 'pushdown_rope' },
+      { label: 'V-Bar', value: 'pushdown_vbar' },
+    ],
+  },
+    {
+      baseId: 'oh_triceps_variation',
+      groupKey: 'triceps',
+      title: 'Overhead Tricep Extension',
+      label: 'Overhead Tricep Extension',
+      variants: [
+        { label: 'Rope', value: 'oh_triceps_cable' },
+        { label: 'Barbell', value: 'oh_triceps_bb' },
+        { label: 'Dumbbell', value: 'oh_triceps_db' },
+      ],
+    },
+    {
+      baseId: 'shoulder_press_variation',
+      groupKey: 'shoulders',
+      title: 'Shoulder Press Variation',
+      label: 'Shoulder Press',
+      variants: [
+        { label: 'Dumbbell', value: 'shoulder_press_db' },
+        { label: 'Barbell', value: 'shoulder_press_bb' },
+        { label: 'Arnold', value: 'shoulder_press_arnold' },
+      ],
+    },
+    {
+      baseId: 'dumbbell_raise_variation',
+      groupKey: 'shoulders',
+      title: 'Dumbbell Raises Variation',
+      label: 'Dumbbell Raises',
+      variants: [
+        { label: 'Lateral', value: 'db_raise_lateral' },
+        { label: 'Front', value: 'db_raise_front' },
+        { label: 'Front (Neutral Grip)', value: 'db_raise_front_neutral' },
+      ],
+    },
+    {
+      baseId: 'cable_raise_variation',
+      groupKey: 'shoulders',
+      title: 'Cable Raises Variation',
+      label: 'Cable Raises',
+      variants: [
+        { label: 'Lateral', value: 'cable_raise_lateral' },
+        { label: 'Front', value: 'cable_raise_front' },
+        { label: 'Front (Neutral Grip)', value: 'cable_raise_front_neutral' },
+        { label: 'Rope', value: 'cable_raise_rope' },
+      ],
+    },
+    {
+      baseId: 'upright_row_variation',
+      groupKey: 'shoulders',
+      title: 'Upright Row Variation',
+      label: 'Upright Row',
+      variants: [
+        { label: 'Dumbbell', value: 'upright_row_db' },
+        { label: 'Barbell', value: 'upright_row_bb' },
+      ],
+    },
+    {
+      baseId: 'cable_upright_row_variation',
+      groupKey: 'shoulders',
+      title: 'Cable Upright Row Variation',
+      label: 'Cable Upright Row',
+      variants: [
+        { label: 'Straight Bar', value: 'cable_upright_row_straight' },
+        { label: 'Rope', value: 'cable_upright_row_rope' },
+      ],
+    },
+    {
+      baseId: 'db_rear_delt_fly_variation',
+      groupKey: 'shoulders',
+      title: 'Dumbbell Rear Delt Fly Variation',
+      label: 'Dumbbell Rear Delt Fly',
+      variants: [
+        { label: 'Standard', value: 'db_rear_delt_fly_standard' },
+        { label: 'Chest Supported', value: 'db_rear_delt_fly_chest_supported' },
+      ],
+    },
+    {
+      baseId: 'back_squat_variation',
+      groupKey: 'legs',
+      title: 'Back Squat Variation',
+      label: 'Back Squat',
+      variants: [
+        { label: 'Barbell', value: 'back_squat_bb' },
+        { label: 'Smith Machine', value: 'back_squat_smith' },
+      ],
+    },
+    {
+      baseId: 'front_squat_variation',
+      groupKey: 'legs',
+      title: 'Front Squat Variation',
+      label: 'Front Squat',
+      variants: [
+        { label: 'Barbell', value: 'front_squat_bb' },
+        { label: 'Smith Machine', value: 'front_squat_smith' },
+        { label: 'Dumbbell', value: 'front_squat_db' },
+        { label: 'Kettlebell', value: 'front_squat_kb' },
+      ],
+    },
+    {
+      baseId: 'lunge_variation',
+      groupKey: 'legs',
+      title: 'Lunges Variation',
+      label: 'Lunges',
+      variants: [
+        { label: 'Bodyweight', value: 'lunge_bw' },
+        { label: 'Dumbbell', value: 'lunge_db' },
+        { label: 'Barbell', value: 'lunge_bb' },
+        { label: 'Kettlebell', value: 'lunge_kb' },
+      ],
+    },
+    {
+      baseId: 'bulgarian_split_variation',
+      groupKey: 'legs',
+      title: 'Bulgarian Split Squat Variation',
+      label: 'Bulgarian Split Squat',
+      variants: [
+        { label: 'Bodyweight', value: 'bulgarian_split_bw' },
+        { label: 'Dumbbell', value: 'bulgarian_split_db' },
+        { label: 'Barbell', value: 'bulgarian_split_bb' },
+        { label: 'Smith Machine', value: 'bulgarian_split_smith' },
+        { label: 'Kettlebell', value: 'bulgarian_split_kb' },
+      ],
+    },
+    {
+      baseId: 'step_up_variation',
+      groupKey: 'legs',
+      title: 'Step-Up Variation',
+      label: 'Step-Up',
+      variants: [
+        { label: 'Bodyweight', value: 'step_up_bw' },
+        { label: 'Dumbbell', value: 'step_up_db' },
+        { label: 'Barbell', value: 'step_up_bb' },
+        { label: 'Smith Machine', value: 'step_up_smith' },
+        { label: 'Kettlebell', value: 'step_up_kb' },
+      ],
+    },
+    {
+      baseId: 'goblet_squat_variation',
+      groupKey: 'legs',
+      title: 'Goblet Squat Variation',
+      label: 'Goblet Squat',
+      variants: [
+        { label: 'Bodyweight', value: 'goblet_squat_bw' },
+        { label: 'Dumbbell', value: 'goblet_squat_db' },
+        { label: 'Kettlebell', value: 'goblet_squat_kb' },
+      ],
+    },
+    {
+      baseId: 'rdl_variation',
+      groupKey: 'legs',
+      title: 'Romanian Deadlift Variation',
+      label: 'Romanian Deadlift',
+      variants: [
+        { label: 'Barbell', value: 'rdl_bb' },
+        { label: 'Smith Machine', value: 'rdl_smith' },
+        { label: 'Dumbbell', value: 'rdl_db' },
+      ],
+    },
+    {
+      baseId: 'leg_curl_variation',
+      groupKey: 'legs',
+      title: 'Leg Curl Variation',
+      label: 'Leg Curl',
+      variants: [
+        { label: 'Seated', value: 'leg_curl_seated' },
+        { label: 'Lying', value: 'leg_curl_lying' },
+      ],
+    },
+    {
+      baseId: 'good_morning_variation',
+      groupKey: 'legs',
+      title: 'Good Morning Variation',
+      label: 'Good Morning',
+      variants: [
+        { label: 'Bodyweight', value: 'good_morning_bw' },
+        { label: 'Dumbbell', value: 'good_morning_db' },
+        { label: 'Barbell', value: 'good_morning_bb' },
+        { label: 'Kettlebell', value: 'good_morning_kb' },
+      ],
+    },
+    {
+      baseId: 'hip_thrust_variation',
+      groupKey: 'legs',
+      title: 'Hip Thrust Variation',
+      label: 'Hip Thrust',
+      variants: [
+        { label: 'Bodyweight', value: 'hip_thrust_bw' },
+        { label: 'Barbell', value: 'hip_thrust_bb' },
+        { label: 'Smith Machine', value: 'hip_thrust_smith' },
+      ],
+    },
+    {
+      baseId: 'glute_bridge_variation',
+      groupKey: 'legs',
+      title: 'Glute Bridge Variation',
+      label: 'Glute Bridge',
+      variants: [
+        { label: 'Bodyweight', value: 'glute_bridge_bw' },
+        { label: 'Dumbbell', value: 'glute_bridge_db' },
+        { label: 'Barbell', value: 'glute_bridge_bb' },
+        { label: 'Kettlebell', value: 'glute_bridge_kb' },
+      ],
+    },
+    {
+      baseId: 'single_leg_rdl_variation',
+      groupKey: 'legs',
+      title: 'Single-Leg RDL Variation',
+      label: 'Single-Leg RDL',
+      variants: [
+        { label: 'Bodyweight', value: 'single_leg_rdl_bw' },
+        { label: 'Dumbbell', value: 'single_leg_rdl_db' },
+        { label: 'Kettlebell', value: 'single_leg_rdl_kb' },
+      ],
+    },
+  ];
 
 const VARIATION_VARIANT_IDS = new Set<string>(
   VARIATION_GROUPS.flatMap((group) => group.variants.map((variant) => variant.value)),
@@ -954,13 +1432,13 @@ function getExercisePickerItems(groupKey: string): { label: string; value: strin
   const items = exercises
     .filter((exercise) => !VARIATION_VARIANT_IDS.has(exercise.id))
     .map((exercise) => ({ label: exercise.name, value: exercise.id }));
-  if (groupKey !== 'chest') {
-    return items;
-  }
-  const variationItems = VARIATION_GROUPS.map((group) => ({
-    label: group.label,
-    value: group.baseId,
-  }));
+  const variationItems = VARIATION_GROUPS.filter((group) => group.groupKey === groupKey).map(
+    (group) => ({
+      label: group.label,
+      value: group.baseId,
+    }),
+  );
+  if (!variationItems.length) return items;
   return [...variationItems, ...items];
 }
 
@@ -970,9 +1448,58 @@ function cardExerciseVariationValue(cards: WorkoutCard[], cardId: string): strin
   return VARIATION_VARIANT_IDS.has(card.exerciseId) ? card.exerciseId : undefined;
 }
 
+function isBodyweightExercise(exerciseId: string): boolean {
+  return BODYWEIGHT_EXERCISES.has(exerciseId);
+}
+
+function getDefaultLoadType(exerciseId: string): StrengthLoadType {
+  return isBodyweightExercise(exerciseId) ? 'bodyweight' : 'weighted';
+}
+
+function getLoadTypeForCard(card: WorkoutCard): StrengthLoadType {
+  if (!card.exerciseId) return 'weighted';
+  return card.loadType ?? getDefaultLoadType(card.exerciseId);
+}
+
+function labelFromLoadType(loadType: StrengthLoadType): string {
+  switch (loadType) {
+    case 'bodyweight':
+      return 'Bodyweight';
+    case 'assisted':
+      return 'Assisted';
+    default:
+      return 'Weighted';
+  }
+}
+
+function getWeightPlaceholder(card: WorkoutCard, unit: string): string {
+  if (!isBodyweightExercise(card.exerciseId)) {
+    return `Weight (${unit})`;
+  }
+  const loadType = getLoadTypeForCard(card);
+  if (loadType === 'weighted') {
+    return `Added weight (${unit})`;
+  }
+  if (loadType === 'assisted') {
+    return `Assistance (${unit})`;
+  }
+  return 'Bodyweight';
+}
+
+function getCurrentBodyWeight(user: User | null): number | null {
+  if (!user) return null;
+  const entries = Array.isArray(user.measurementLogs) ? user.measurementLogs : [];
+  const sorted = [...entries].sort((a, b) => (a.date > b.date ? -1 : 1));
+  const latest = sorted.find((entry) => typeof entry.weight === 'number');
+  if (latest && typeof latest.weight === 'number') {
+    return latest.weight;
+  }
+  return typeof user.startWeight === 'number' ? user.startWeight : null;
+}
+
 type PickerState = {
   cardId: string;
-  kind: 'group' | 'exercise' | 'exerciseVariation';
+  kind: 'group' | 'exercise' | 'exerciseVariation' | 'loadType';
   title: string;
   items: { label: string; value: string }[];
   selectedValue?: string;
@@ -991,6 +1518,7 @@ type WorkoutCard = {
   type: 'strength' | 'cardio';
   groupKey: string;
   exerciseId: string;
+  loadType?: StrengthLoadType;
   reps: string;
   weight: string;
   durationMinutes: string;
@@ -1017,6 +1545,33 @@ function toNumber(value: string): number | null {
   return Number.isNaN(num) ? null : num;
 }
 
+function parseDistanceInput(value: string, exerciseId?: string): number | null {
+  const num = toNumber(value);
+  if (num === null) return null;
+  return isStairClimber(exerciseId) ? Math.round(num) : num;
+}
+
+function adjustDurationInput(value: string, deltaMinutes: number): string {
+  const current = parseDurationInput(value) ?? 0;
+  const next = Math.max(0, current + deltaMinutes);
+  if (next <= 0) return '';
+  return formatDurationMinutes(next);
+}
+
+function adjustDistanceInput(
+  value: string,
+  delta: number,
+  exerciseId?: string,
+  precision = 1,
+): string {
+  const current = toNumber(value) ?? 0;
+  const next = Math.max(0, current + delta);
+  if (isStairClimber(exerciseId)) {
+    return next <= 0 ? '' : String(Math.round(next));
+  }
+  return next <= 0 ? '' : next.toFixed(precision);
+}
+
 function adjustNumber(value: string, delta: number, min = 0, precision = 0): string {
   const current = toNumber(value) ?? 0;
   const next = Math.max(min, current + delta);
@@ -1034,6 +1589,11 @@ function formatSetValue(value?: number): string {
   return String(value);
 }
 
+function formatDistanceInputValue(value?: number, exerciseId?: string): string {
+  if (typeof value !== 'number' || Number.isNaN(value)) return '';
+  return isStairClimber(exerciseId) ? String(Math.round(value)) : value.toFixed(1);
+}
+
 function cardsFromWorksets(worksets: Workset[]): WorkoutCard[] {
   if (!worksets.length) return [createEmptyCard()];
   const map = new Map<string, WorkoutCard>();
@@ -1045,6 +1605,7 @@ function cardsFromWorksets(worksets: Workset[]): WorkoutCard[] {
         type: workset.type,
         groupKey: workset.group,
         exerciseId: workset.exerciseId,
+        loadType: workset.type === 'strength' ? workset.loadType : undefined,
         reps: '',
         weight: '',
         durationMinutes: '',
@@ -1063,17 +1624,29 @@ function cardsFromWorksets(worksets: Workset[]): WorkoutCard[] {
       }
     } else {
       if (workset.reps > 0 && workset.weight > 0) {
+        const isBodyweight = isBodyweightExercise(workset.exerciseId);
+        const loadType = workset.loadType ?? getDefaultLoadType(workset.exerciseId);
+        const storedWeight =
+          isBodyweight && loadType === 'weighted'
+            ? workset.addedWeight ?? workset.weight
+            : isBodyweight && loadType === 'assisted'
+              ? workset.assistance ?? workset.weight
+              : isBodyweight
+                ? undefined
+                : workset.weight;
         card.sets.push({
           reps: workset.reps ?? 0,
-          weight: workset.weight ?? 0,
+          weight: storedWeight ?? 0,
         });
+        card.loadType = isBodyweight ? loadType : card.loadType;
       }
     }
   });
   return Array.from(map.values());
 }
 
-function buildWorksets(cards: WorkoutCard[]): Workset[] {
+function buildWorksets(cards: WorkoutCard[], user: User | null): Workset[] {
+  const bodyWeight = getCurrentBodyWeight(user);
   return cards.flatMap((card) => {
     if (!card.groupKey || !card.exerciseId || !card.sets.length) return [];
     const exerciseName = getExerciseName(card.exerciseId) ?? card.exerciseId;
@@ -1097,7 +1670,65 @@ function buildWorksets(cards: WorkoutCard[]): Workset[] {
               repsPerSet: set.reps ?? undefined,
               weight: set.weight ?? undefined,
             };
+      if (workset.type === 'strength') {
+        const isBodyweight = isBodyweightExercise(card.exerciseId);
+        const loadType = getLoadTypeForCard(card);
+        if (isBodyweight) {
+          const factor = getBodyweightLoadFactor(card.exerciseId);
+          const baseWeight = bodyWeight ? bodyWeight * factor : 0;
+          if (loadType === 'weighted') {
+            const added = set.weight ?? 0;
+            workset.weight = baseWeight > 0 ? baseWeight + added : added || undefined;
+            workset.loadType = 'weighted';
+            workset.addedWeight = added;
+          } else if (loadType === 'assisted') {
+            const assistance = set.weight ?? 0;
+            workset.weight = baseWeight > 0 ? Math.max(0, baseWeight - assistance) : assistance;
+            workset.loadType = 'assisted';
+            workset.assistance = assistance;
+          } else {
+            workset.weight = baseWeight > 0 ? baseWeight : workset.weight;
+            workset.loadType = 'bodyweight';
+          }
+        }
+      }
       return normalizeWorkset(workset);
     });
+  });
+}
+
+function buildTemplateWorksets(cards: WorkoutCard[], user: User | null): Workset[] {
+  const bodyWeight = getCurrentBodyWeight(user);
+  return cards.flatMap((card) => {
+    if (!card.groupKey || !card.exerciseId) return [];
+    const exerciseName = getExerciseName(card.exerciseId) ?? card.exerciseId;
+    if (card.type === 'cardio') {
+      return [
+        {
+          type: 'cardio',
+          group: 'cardio',
+          exerciseId: card.exerciseId,
+          exercise: exerciseName,
+          sets: 1,
+          durationMinutes: 1,
+          distance: null,
+        },
+      ];
+    }
+    const loadType = getLoadTypeForCard(card);
+    const isBodyweight = isBodyweightExercise(card.exerciseId);
+    const baseWeight = isBodyweight && bodyWeight ? bodyWeight * getBodyweightLoadFactor(card.exerciseId) : 0;
+    const workset: Workset = {
+      type: 'strength',
+      group: card.groupKey,
+      exerciseId: card.exerciseId,
+      exercise: exerciseName,
+      sets: 1,
+      reps: 0,
+      repsPerSet: 0,
+      weight: baseWeight || 0,
+      loadType: isBodyweight ? loadType : undefined,
+    };
+    return [workset];
   });
 }

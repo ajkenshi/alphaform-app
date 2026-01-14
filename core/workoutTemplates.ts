@@ -19,8 +19,8 @@ const TEMPLATE_SEEDS: TemplateSeed[] = [
     items: [
       { group: 'chest', exerciseId: 'bench_flat_bb' },
       { group: 'chest', exerciseId: 'bench_incline_db' },
-      { group: 'shoulders', exerciseId: 'ohp_bb' },
-      { group: 'shoulders', exerciseId: 'lat_raise_db' },
+      { group: 'shoulders', exerciseId: 'shoulder_press_bb' },
+      { group: 'shoulders', exerciseId: 'db_raise_lateral' },
       { group: 'triceps', exerciseId: 'pushdown_rope' },
     ],
   },
@@ -28,11 +28,11 @@ const TEMPLATE_SEEDS: TemplateSeed[] = [
     id: 'pull',
     name: 'Pull (Back / Biceps)',
     items: [
-      { group: 'back', exerciseId: 'lat_pulldown' },
+      { group: 'back', exerciseId: 'lat_pulldown_std' },
       { group: 'back', exerciseId: 'bb_row' },
       { group: 'back', exerciseId: 'machine_row' },
-      { group: 'biceps', exerciseId: 'bb_curl' },
-      { group: 'biceps', exerciseId: 'hammer_curl' },
+      { group: 'biceps', exerciseId: 'bb_curl_standing' },
+      { group: 'biceps', exerciseId: 'db_hammer_standing' },
     ],
   },
   {
@@ -50,9 +50,9 @@ const TEMPLATE_SEEDS: TemplateSeed[] = [
     name: 'Upper Body',
     items: [
       { group: 'chest', exerciseId: 'bench_flat_db' },
-      { group: 'back', exerciseId: 'lat_pulldown' },
-      { group: 'shoulders', exerciseId: 'ohp_db' },
-      { group: 'biceps', exerciseId: 'ezbar_curl' },
+      { group: 'back', exerciseId: 'lat_pulldown_std' },
+      { group: 'shoulders', exerciseId: 'shoulder_press_db' },
+      { group: 'biceps', exerciseId: 'ez_curl_standing' },
       { group: 'triceps', exerciseId: 'pushdown_bar' },
     ],
   },
@@ -61,9 +61,9 @@ const TEMPLATE_SEEDS: TemplateSeed[] = [
     name: 'Full Body',
     items: [
       { group: 'chest', exerciseId: 'push_up' },
-      { group: 'back', exerciseId: 'seated_cable_row' },
+      { group: 'back', exerciseId: 'seated_cable_row_std' },
       { group: 'legs', exerciseId: 'goblet_squat' },
-      { group: 'shoulders', exerciseId: 'lat_raise_db' },
+      { group: 'shoulders', exerciseId: 'db_raise_lateral' },
     ],
   },
 ];
@@ -76,7 +76,22 @@ export const DEFAULT_WORKOUT_TEMPLATES: WorkoutTemplate[] = TEMPLATE_SEEDS.map((
 
 export function getAllWorkoutTemplates(user: User | null): WorkoutTemplate[] {
   const custom = user?.workoutTemplates ?? [];
-  return [...DEFAULT_WORKOUT_TEMPLATES, ...custom];
+  const merged = new Map<string, WorkoutTemplate>();
+  DEFAULT_WORKOUT_TEMPLATES.forEach((template) => merged.set(template.id, template));
+  custom.forEach((template) => merged.set(template.id, template));
+  const hidden = new Set(user?.hiddenTemplateIds ?? []);
+  const list = Array.from(merged.values()).filter((template) => !hidden.has(template.id));
+  const order = user?.workoutTemplateOrder ?? [];
+  if (!order.length) return list;
+  const orderIndex = new Map(order.map((id, index) => [id, index]));
+  return [...list].sort((a, b) => {
+    const aIndex = orderIndex.get(a.id);
+    const bIndex = orderIndex.get(b.id);
+    if (aIndex === undefined && bIndex === undefined) return 0;
+    if (aIndex === undefined) return 1;
+    if (bIndex === undefined) return -1;
+    return aIndex - bIndex;
+  });
 }
 
 function buildTemplateWorkset(group: string, exerciseId: string): WorksetStrength {

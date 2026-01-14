@@ -25,6 +25,7 @@ export default function SettingsScreen() {
   const loading = useAppStore((state) => state.loading);
   const settings = useAppStore((state) => state.data.settings);
   const updateSettings = useAppStore((state) => state.updateSettings);
+  const resetAppData = useAppStore((state) => state.reset);
   const version = useAppStore((state) => state.data.version);
   const user = useCurrentUser();
   const [unitsPickerOpen, setUnitsPickerOpen] = useState(false);
@@ -32,6 +33,7 @@ export default function SettingsScreen() {
   const [precisionPickerOpen, setPrecisionPickerOpen] = useState(false);
   const [measurementPickerOpen, setMeasurementPickerOpen] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showResetAppConfirm, setShowResetAppConfirm] = useState(false);
   const [infoModal, setInfoModal] = useState<InfoState>(null);
 
   if (!hydrated || loading) {
@@ -140,6 +142,9 @@ export default function SettingsScreen() {
             >
               <ThemedText style={styles.secondaryButtonText}>Repair local data</ThemedText>
             </Pressable>
+            <Pressable style={styles.dangerButton} onPress={() => setShowResetAppConfirm(true)}>
+              <ThemedText style={styles.dangerButtonText}>Reset app data</ThemedText>
+            </Pressable>
           </View>
         </GlassCard>
 
@@ -242,6 +247,19 @@ export default function SettingsScreen() {
           setInfoModal({ title: 'Reset complete', message: 'Settings restored to defaults.' });
         }}
       />
+      <ConfirmModal
+        visible={showResetAppConfirm}
+        title="Reset app data?"
+        message="This will clear all users, workouts, and measurements from this device."
+        confirmText="Reset"
+        onCancel={() => setShowResetAppConfirm(false)}
+        onConfirm={async () => {
+          await resetAppData();
+          setShowResetAppConfirm(false);
+          setInfoModal({ title: 'App reset', message: 'Local data cleared.' });
+          router.replace({ pathname: '/onboarding' });
+        }}
+      />
       <InfoModal
         visible={Boolean(infoModal)}
         title={infoModal?.title ?? ''}
@@ -326,6 +344,20 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: {
     color: theme.colors.text,
+    fontSize: 13,
+    fontFamily: 'Outfit-Medium',
+  },
+  dangerButton: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 75, 106, 0.6)',
+    borderRadius: theme.radii.sm,
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
+    backgroundColor: 'rgba(38, 12, 20, 0.75)',
+    alignItems: 'center',
+  },
+  dangerButtonText: {
+    color: theme.colors.danger,
     fontSize: 13,
     fontFamily: 'Outfit-Medium',
   },

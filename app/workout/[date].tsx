@@ -7,6 +7,7 @@ import type { Workset } from '@/core/models';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { formatDateDisplay } from '@/core/date';
+import { formatCardioDistance, formatDurationMinutes } from '@/core/cardio';
 import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
@@ -105,7 +106,7 @@ export default function WorkoutDetailScreen() {
                 {sets.map((set, index) => (
                   <ThemedText key={`${exerciseId}-${index}`} style={styles.setLine}>
                     {set.type === 'cardio'
-                      ? `${set.durationMinutes} min${set.distance ? ` - ${formatDistance(set.distance, settings)}` : ''}`
+                      ? formatCardioLine(set, settings)
                       : `${set.reps} reps - ${formatWeight(set.weight, settings)}`}
                   </ThemedText>
                 ))}
@@ -163,11 +164,13 @@ function formatWeight(value: number, settings: { units: string; weightPrecision:
   return `${value.toFixed(precision)} lbs`;
 }
 
-function formatDistance(value: number, settings: { units: string }): string {
-  if (settings.units === 'metric') {
-    return `${value.toFixed(1)} km`;
-  }
-  return `${value.toFixed(1)} mi`;
+function formatCardioLine(set: Workset, settings: { units: string }): string {
+  const durationLabel = formatDurationMinutes(set.durationMinutes);
+  const distance =
+    typeof set.distance === 'number' && set.distance > 0
+      ? ` - ${formatCardioDistance(set.distance, set.exerciseId, settings.units)}`
+      : '';
+  return `${durationLabel}${distance}`;
 }
 
 const styles = StyleSheet.create({

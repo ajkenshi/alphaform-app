@@ -1,6 +1,7 @@
-import { ReactNode, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 
 import { GradientBackground } from '@/ui/GradientBackground';
 import { TopHeader } from '@/ui/TopHeader';
@@ -13,6 +14,7 @@ type ScreenProps = {
   currentUserName?: string | null;
   onUserPress?: () => void;
   onNewPress?: () => void;
+  floatingFooter?: ReactNode;
 };
 
 const FLOATING_TAB_HEIGHT = 72;
@@ -23,14 +25,43 @@ export function Screen({
   currentUserName,
   onUserPress,
   onNewPress,
+  floatingFooter,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
+  const isFocused = useIsFocused();
+  const contentOpacity = useRef(new Animated.Value(0)).current;
+  const contentTranslate = useRef(new Animated.Value(6)).current;
   const paddingBottom = insets.bottom + theme.spacing.xl + FLOATING_TAB_HEIGHT;
   const paddingTop = Math.max(insets.top, theme.spacing.lg);
 
+  useEffect(() => {
+    if (isFocused) {
+      contentOpacity.setValue(0);
+      contentTranslate.setValue(6);
+      Animated.parallel([
+        Animated.timing(contentOpacity, {
+          toValue: 1,
+          duration: 140,
+          useNativeDriver: true,
+        }),
+        Animated.timing(contentTranslate, {
+          toValue: 0,
+          duration: 140,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [contentOpacity, contentTranslate, isFocused]);
+
   const content = (
-    <View style={[styles.content, { paddingTop, paddingBottom }]}>
+    <Animated.View
+      style={[
+        styles.content,
+        { paddingTop, paddingBottom },
+        { opacity: contentOpacity, transform: [{ translateY: contentTranslate }] },
+      ]}
+    >
       <TopHeader
         currentUserName={currentUserName}
         onUserPress={onUserPress}
@@ -38,7 +69,7 @@ export function Screen({
         onMenuPress={() => setMenuOpen(true)}
       />
       {children}
-    </View>
+    </Animated.View>
   );
 
   return (
@@ -51,6 +82,7 @@ export function Screen({
         ) : (
           <View style={[styles.scrollContent, styles.noScroll]}>{content}</View>
         )}
+        {floatingFooter}
         <SideMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
       </View>
     </GradientBackground>

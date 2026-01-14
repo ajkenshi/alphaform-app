@@ -7,6 +7,7 @@ export type AppVersion = '1' | '2' | string;
 export type Units = 'imperial' | 'metric';
 export type DateFormat = 'pretty' | 'us' | 'eu';
 export type MeasurementUnit = 'in' | 'cm';
+export type StrengthLoadType = 'weighted' | 'bodyweight' | 'assisted';
 
 export interface ReminderSettings {
   enabled: boolean;
@@ -30,6 +31,9 @@ export interface WorksetStrength {
   reps: number;
   repsPerSet: number;
   weight: number;
+  loadType?: StrengthLoadType;
+  addedWeight?: number;
+  assistance?: number;
 }
 
 export interface WorksetCardio {
@@ -102,6 +106,8 @@ export interface User {
   measurementLogs: MeasurementLog[];
   schedules: ScheduleItem[];
   workoutTemplates: WorkoutTemplate[];
+  workoutTemplateOrder?: string[];
+  hiddenTemplateIds?: string[];
 }
 
 export interface AppData {

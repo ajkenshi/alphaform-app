@@ -1,4 +1,5 @@
-import type { MeasurementLog, Workset, WorkoutLog } from './models';
+import type { MeasurementLog, StrengthLoadType, Workset, WorkoutLog } from './models';
+import { isStairClimber, parseDurationInput } from './cardio';
 
 export function sanitizeText(value: unknown, maxLen = 60): string {
   const text = (value ?? '').toString().trim();
@@ -30,18 +31,25 @@ export function normalizeWorkset(input: Partial<Workset> & { type?: string }): W
   const exercise = sanitizeText(input.exercise ?? exerciseId, 80) || exerciseId;
 
   if (type === 'cardio') {
-    const durationMinutes =
-      toNumberSafe((input as { durationMinutes?: unknown; duration?: unknown })?.durationMinutes ??
-        (input as { duration?: unknown })?.duration, {
-        min: 1,
-        max: 600,
-        allowZero: false,
-      }) ?? 1;
-    const distance = toNumberSafe((input as { distance?: unknown })?.distance, {
+    const durationInput =
+      (input as { durationMinutes?: unknown; duration?: unknown })?.durationMinutes ??
+      (input as { duration?: unknown })?.duration ??
+      '';
+    const parsedDuration = parseDurationInput(String(durationInput));
+    const durationMinutes = Math.min(Math.max(parsedDuration ?? 1, 1), 600);
+    const isStair = isStairClimber(exerciseId);
+    const maxDistance = isStair ? 50000 : 200;
+    const rawDistance = toNumberSafe((input as { distance?: unknown })?.distance, {
       min: 0,
-      max: 200,
+      max: maxDistance,
       allowZero: true,
     });
+    const distance =
+      typeof rawDistance === 'number' && rawDistance > 0
+        ? isStair
+          ? Math.round(rawDistance)
+          : rawDistance
+        : null;
     return {
       type: 'cardio',
       group: 'cardio',
@@ -49,7 +57,7 @@ export function normalizeWorkset(input: Partial<Workset> & { type?: string }): W
       exercise,
       sets: 1,
       durationMinutes,
-      distance: distance || null,
+      distance,
     };
   }
 
@@ -62,6 +70,17 @@ export function normalizeWorkset(input: Partial<Workset> & { type?: string }): W
     allowZero: true,
   });
   const weight = rawWeight && rawWeight > 0 ? rawWeight : 1;
+  const loadType = normalizeLoadType((input as { loadType?: unknown })?.loadType);
+  const addedWeight = toNumberSafe((input as { addedWeight?: unknown })?.addedWeight, {
+    min: 0,
+    max: 2000,
+    allowZero: true,
+  });
+  const assistance = toNumberSafe((input as { assistance?: unknown })?.assistance, {
+    min: 0,
+    max: 2000,
+    allowZero: true,
+  });
 
   return {
     type: 'strength',
@@ -72,6 +91,9 @@ export function normalizeWorkset(input: Partial<Workset> & { type?: string }): W
     reps,
     repsPerSet: reps,
     weight,
+    ...(loadType ? { loadType } : {}),
+    ...(typeof addedWeight === 'number' ? { addedWeight } : {}),
+    ...(typeof assistance === 'number' ? { assistance } : {}),
   };
 }
 
@@ -130,4 +152,11 @@ function normalizeDate(value: unknown): string {
 function normalizeBodyWeight(value: unknown): number | null {
   if (typeof value !== 'number' || Number.isNaN(value)) return null;
   return value;
+}
+
+function normalizeLoadType(value: unknown): StrengthLoadType | undefined {
+  if (value === 'weighted' || value === 'bodyweight' || value === 'assisted') {
+    return value;
+  }
+  return undefined;
 }

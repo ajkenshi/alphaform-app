@@ -3,9 +3,10 @@ import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import type { MeasurementLog, User } from '@/core/models';
+import type { MeasurementLog, Units, User } from '@/core/models';
 import { formatDateDisplay, sortByDateDesc, todayISO } from '@/core/date';
 import { getPRs } from '@/core/analytics';
+import { formatCardioDistance, formatDurationMinutes, shouldCountDistance } from '@/core/cardio';
 import { getAllExercises } from '@/core/exerciseLibrary';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
@@ -779,7 +780,7 @@ export default function ProgressScreen() {
                   <ThemedText style={styles.statValue}>{cardio.minutesText}</ThemedText>
                 </View>
                 <View style={styles.cardioStat}>
-                  <ThemedText style={styles.statLabel}>Distance</ThemedText>
+                  <ThemedText style={styles.statLabel}>{cardio.distanceLabel}</ThemedText>
                   <ThemedText style={styles.statValue}>{cardio.distanceText}</ThemedText>
                 </View>
                 <View style={styles.cardioStat}>
@@ -805,10 +806,16 @@ export default function ProgressScreen() {
               </View>
               <View style={styles.tableBody}>
                 {cardio.rows.map((row) => (
-                  <View key={row.metric} style={styles.tableRow}>
-                    <ThemedText style={styles.tableText}>{row.metric}</ThemedText>
-                    <ThemedText style={styles.tableText}>{row.best}</ThemedText>
-                    <ThemedText style={styles.tableText}>{row.details}</ThemedText>
+                  <View key={row.metric} style={styles.cardioRow}>
+                    <ThemedText style={[styles.cardioCell, styles.cardioCellMetric]}>
+                      {row.metric}
+                    </ThemedText>
+                    <ThemedText style={[styles.cardioCell, styles.cardioCellBest]}>
+                      {row.best}
+                    </ThemedText>
+                    <ThemedText style={[styles.cardioCell, styles.cardioCellDetails]}>
+                      {row.details}
+                    </ThemedText>
                   </View>
                 ))}
               </View>
@@ -1403,11 +1410,12 @@ type CardioRow = { metric: string; best: string; details: string };
 
 function getCardioSummary(
   user: User | null,
-  settings: { units: string },
+  settings: { units: Units },
   formatDate: (date: string) => string,
 ): {
   sessions: number;
   minutesText: string;
+  distanceLabel: string;
   distanceText: string;
   bestSessionText: string;
   latestText: string;
@@ -1415,7 +1423,6 @@ function getCardioSummary(
   rows: CardioRow[];
 } {
   const logs = Array.isArray(user?.logs) ? user.logs : [];
-  const distanceUnit = settings.units === 'metric' ? 'km' : 'mi';
   const sorted = [...logs].sort((a, b) => (a.date > b.date ? 1 : -1));
   const anchorDate = sorted.length ? sorted[sorted.length - 1].date : null;
   const anchor = anchorDate ? new Date(anchorDate) : new Date();
@@ -1425,11 +1432,14 @@ function getCardioSummary(
   let sessions = 0;
   let totalMinutes = 0;
   let totalDistance = 0;
+  let totalSteps = 0;
   let bestMinutes = 0;
   let bestDistance = 0;
+  let bestSteps = 0;
   let latestDate = '';
   let latestMinutes = 0;
   let latestDistance = 0;
+  let latestSteps = 0;
   let bestPace = 0;
   let hasBestPace = false;
   let bestPaceLabel = '';
@@ -1444,13 +1454,14 @@ function getCardioSummary(
     const worksets = Array.isArray(log.worksets) ? log.worksets : [];
     let logMinutes = 0;
     let logDistance = 0;
+    let logSteps = 0;
     worksets.forEach((set) => {
       if (set.type !== 'cardio') return;
       const minutes = Number(set.durationMinutes) || 0;
       const distance = Number(set.distance) || 0;
       if (minutes <= 0) return;
       const label = set.exercise || 'Cardio';
-      if (distance > 0) {
+      if (distance > 0 && shouldCountDistance(set.exerciseId)) {
         const pace = minutes / distance;
         if (!hasBestPace || pace < bestPace) {
           bestPace = pace;
@@ -1458,10 +1469,13 @@ function getCardioSummary(
           bestPaceLabel = label;
           bestPaceDate = log.date;
         }
+      } else if (distance > 0) {
+        logSteps += Math.round(distance);
+        totalSteps += Math.round(distance);
       }
       logMinutes += minutes;
       totalMinutes += minutes;
-      if (distance > 0) {
+      if (distance > 0 && shouldCountDistance(set.exerciseId)) {
         logDistance += distance;
         totalDistance += distance;
       }
@@ -1472,6 +1486,7 @@ function getCardioSummary(
       if (logMinutes > bestMinutes) {
         bestMinutes = logMinutes;
         bestDistance = logDistance;
+        bestSteps = logSteps;
         longestLabel = worksets.find((set) => set.type === 'cardio')?.exercise || 'Cardio';
         longestDate = log.date;
       }
@@ -1479,19 +1494,38 @@ function getCardioSummary(
         latestDate = log.date;
         latestMinutes = logMinutes;
         latestDistance = logDistance;
+        latestSteps = logSteps;
       }
     }
   });
 
-  const minutesText = sessions ? `${Math.round(totalMinutes)} min` : '-';
-  const distanceText = totalDistance > 0 ? `${totalDistance.toFixed(1)} ${distanceUnit}` : '-';
+  const minutesText = sessions ? formatDurationMinutes(totalMinutes) : '-';
+  const distanceLabel = totalDistance > 0 ? 'Distance' : totalSteps > 0 ? 'Steps' : 'Distance';
+  const distanceText =
+    totalDistance > 0
+      ? formatCardioDistance(totalDistance, undefined, settings.units)
+      : totalSteps > 0
+        ? formatCardioDistance(totalSteps, 'stair_climber', settings.units)
+        : '-';
+  const bestSessionDistance =
+    bestDistance > 0
+      ? formatCardioDistance(bestDistance, undefined, settings.units)
+      : bestSteps > 0
+        ? formatCardioDistance(bestSteps, 'stair_climber', settings.units)
+        : '';
   const bestSessionText =
     bestMinutes > 0
-      ? `${Math.round(bestMinutes)} min${bestDistance > 0 ? ` - ${bestDistance.toFixed(1)} ${distanceUnit}` : ''}`
+      ? `${formatDurationMinutes(bestMinutes)}${bestSessionDistance ? ` - ${bestSessionDistance}` : ''}`
       : '-';
+  const latestDistanceText =
+    latestDistance > 0
+      ? formatCardioDistance(latestDistance, undefined, settings.units)
+      : latestSteps > 0
+        ? formatCardioDistance(latestSteps, 'stair_climber', settings.units)
+        : '';
   const latestText = latestDate
-    ? `${formatDate(latestDate)} - ${Math.round(latestMinutes)} min${
-        latestDistance > 0 ? ` - ${latestDistance.toFixed(1)} ${distanceUnit}` : ''
+    ? `${formatDate(latestDate)} - ${formatDurationMinutes(latestMinutes)}${
+        latestDistanceText ? ` - ${latestDistanceText}` : ''
       }`
     : '-';
   const consistencyText = `${weeks.size}/4 weeks`;
@@ -1513,23 +1547,23 @@ function getCardioSummary(
   }, 0);
   const delta = totalMinutes - minutesPrev;
   const deltaPct = minutesPrev > 0 ? Math.round((delta / minutesPrev) * 100) : 100;
-  const trend = `${delta >= 0 ? '+' : ''}${deltaPct}% (${Math.round(totalMinutes)} min vs ${Math.round(
-    minutesPrev,
-  )} min)`;
+  const trend = `${delta >= 0 ? '+' : ''}${deltaPct}% (${formatDurationMinutes(
+    totalMinutes,
+  )} vs ${formatDurationMinutes(minutesPrev)})`;
 
+  const distanceUnit = settings.units === 'metric' ? 'km' : 'mi';
   const paceText = hasBestPace ? `${bestPace.toFixed(1)} min/${distanceUnit}` : '-';
   const paceDetail = hasBestPace
     ? `${bestPaceLabel} - ${formatDate(bestPaceDate)}`
     : 'Add distance to calculate pace.';
   const longestBest =
-    bestMinutes > 0
-      ? `${Math.round(bestMinutes)} min${bestDistance > 0 ? ` - ${bestDistance.toFixed(1)} ${distanceUnit}` : ''}`
-      : '-';
+    bestMinutes > 0 ? bestSessionText : '-';
   const longestDetail = longestLabel ? `${longestLabel} - ${formatDate(longestDate)}` : '-';
 
   return {
     sessions,
     minutesText,
+    distanceLabel,
     distanceText,
     bestSessionText,
     latestText,
@@ -1829,6 +1863,35 @@ const styles = StyleSheet.create({
   },
   cardioTable: {
     marginTop: theme.spacing.md,
+  },
+  cardioRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: theme.radii.sm,
+    backgroundColor: 'rgba(12, 18, 38, 0.9)',
+  },
+  cardioCell: {
+    color: theme.colors.text,
+    fontSize: 12,
+    flexShrink: 1,
+  },
+  cardioCellMetric: {
+    flexBasis: '30%',
+    flexGrow: 1,
+  },
+  cardioCellBest: {
+    flexBasis: '25%',
+    flexGrow: 1,
+    textAlign: 'left',
+  },
+  cardioCellDetails: {
+    flexBasis: '45%',
+    flexGrow: 2,
   },
   datePickerHeader: {
     flexDirection: 'row',

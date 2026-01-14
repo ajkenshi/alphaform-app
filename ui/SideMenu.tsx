@@ -23,10 +23,11 @@ type SideMenuProps = {
 };
 
 type MenuRoute =
-  | '/profile'
+  | '/(tabs)/profile'
   | '/xp'
-  | '/settings'
-  | '/about';
+  | '/(tabs)/support'
+  | '/(tabs)/settings'
+  | '/(tabs)/about';
 
 type MenuItem = {
   label: string;
@@ -36,7 +37,7 @@ type MenuItem = {
 };
 
 const NAV_ITEMS: MenuItem[] = [
-  { label: 'Profile', icon: 'person-outline', route: '/profile' },
+  { label: 'Profile', icon: 'person-outline', route: '/(tabs)/profile' },
 ];
 
 const XP_ITEMS: MenuItem[] = [
@@ -44,9 +45,9 @@ const XP_ITEMS: MenuItem[] = [
 ];
 
 const MORE_ITEMS: MenuItem[] = [
-  { label: 'Settings', icon: 'settings-outline', route: '/settings' },
-  { label: 'Support & feedback', icon: 'chatbubbles-outline' },
-  { label: 'About', icon: 'information-circle-outline', route: '/about' },
+  { label: 'Settings', icon: 'settings-outline', route: '/(tabs)/settings' },
+  { label: 'Support & feedback', icon: 'chatbubbles-outline', route: '/(tabs)/support' },
+  { label: 'About', icon: 'information-circle-outline', route: '/(tabs)/about' },
 ];
 
 export function SideMenu({ visible, onClose }: SideMenuProps) {
