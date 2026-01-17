@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { usePathname, useRouter } from 'expo-router';
+import { usePathname, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -27,7 +27,8 @@ type MenuRoute =
   | '/xp'
   | '/(tabs)/support'
   | '/(tabs)/settings'
-  | '/(tabs)/about';
+  | '/(tabs)/about'
+  | '/resources';
 
 type MenuItem = {
   label: string;
@@ -42,6 +43,10 @@ const NAV_ITEMS: MenuItem[] = [
 
 const XP_ITEMS: MenuItem[] = [
   { label: 'How does AlphaForm work?', icon: 'help-circle-outline', route: '/xp' },
+];
+
+const RESOURCE_ITEMS: MenuItem[] = [
+  { label: 'Exercise Library', icon: 'book-outline', route: '/resources' },
 ];
 
 const MORE_ITEMS: MenuItem[] = [
@@ -62,7 +67,7 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
   const handleNavigate = (item: MenuItem) => {
     if (item.route) {
       onClose();
-      router.push(item.route);
+      router.push(item.route as Href);
       return;
     }
     setInfo({
@@ -168,6 +173,19 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
               <Pressable
                 key={item.label}
                 style={styles.item}
+                onPress={() => handleNavigate(item)}>
+                <Ionicons name={item.icon} size={16} color={theme.colors.text} />
+                <ThemedText style={styles.itemText}>{item.label}</ThemedText>
+              </Pressable>
+            ))}
+          </View>
+
+          <View style={styles.section}>
+            <ThemedText style={styles.sectionLabel}>RESOURCES</ThemedText>
+            {RESOURCE_ITEMS.map((item) => (
+              <Pressable
+                key={item.label}
+                style={[styles.item, isActive(item.route) ? styles.itemActive : null]}
                 onPress={() => handleNavigate(item)}>
                 <Ionicons name={item.icon} size={16} color={theme.colors.text} />
                 <ThemedText style={styles.itemText}>{item.label}</ThemedText>

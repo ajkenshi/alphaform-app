@@ -2,14 +2,12 @@ import { Tabs } from 'expo-router';
 import React from 'react';
 
 import { GlassTabBar } from '@/ui/GlassTabBar';
-import { theme } from '@/ui/theme';
 
 export default function TabLayout() {
   return (
-    <Tabs
-      screenOptions={{
+      <Tabs
+        screenOptions={{
         headerShown: false,
-        sceneContainerStyle: { backgroundColor: theme.colors.background },
         tabBarStyle: { backgroundColor: 'transparent', borderTopWidth: 0, position: 'absolute' },
       }}
       tabBar={(props) => <GlassTabBar {...props} />}
@@ -72,6 +70,12 @@ export default function TabLayout() {
         name="settings"
         options={{
           href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="resources"
+        options={{
+          title: 'Resources',
         }}
       />
     </Tabs>

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import type { AppData, MeasurementLog, User, WorkoutLog } from '@/core/models';
+import type { AppData, CustomExercise, MeasurementLog, User, WorkoutLog } from '@/core/models';
 import {
   addOrMergeWorkoutLog,
   createUser as storageCreateUser,
@@ -14,7 +14,8 @@ import {
   updateSettings as storageUpdateSettings,
   upsertMeasurementLog,
 } from '@/storage/storage';
-import { normalizeMeasurementEntry, normalizeWorkoutLog } from '@/core/validation';
+import { normalizeMeasurementEntry, normalizeWorkoutLog, sanitizeText } from '@/core/validation';
+import { generateId } from '@/core/ids';
 
 type StoreState = {
   hydrated: boolean;
@@ -36,6 +37,9 @@ type StoreState = {
   updateMeasurement: (date: string, patch: Partial<MeasurementLog>) => Promise<void>;
   updateSettings: (updates: Partial<AppData['settings']>) => Promise<void>;
   updateCurrentUser: (partial: Partial<User>) => Promise<void>;
+  addCustomExercise: (exercise: { groupKey: string; name: string }) => Promise<CustomExercise | null>;
+  updateCustomExercise: (exerciseId: string, patch: { name?: string }) => Promise<void>;
+  deleteCustomExercise: (exerciseId: string) => Promise<void>;
   deleteUser: (userId: string) => Promise<void>;
   listUsers: () => User[];
 };
@@ -89,7 +93,7 @@ export const useAppStore = create<StoreState>((set, get) => ({
     let parsed: unknown;
     try {
       parsed = JSON.parse(json);
-    } catch (error) {
+    } catch {
       throw new Error('Invalid JSON');
     }
     if (!parsed || typeof parsed !== 'object') {
@@ -201,6 +205,73 @@ export const useAppStore = create<StoreState>((set, get) => ({
     const user = storageGetCurrentUser(data);
     if (!user) return;
     const nextUser: User = { ...user, ...partial };
+    const nextData: AppData = {
+      ...data,
+      users: {
+        ...data.users,
+        [nextUser.id]: nextUser,
+      },
+    };
+    await saveData(nextData);
+    set({ data: nextData });
+  },
+  addCustomExercise: async ({ groupKey, name }) => {
+    const { data } = get();
+    const user = storageGetCurrentUser(data);
+    if (!user) return null;
+    const safeName = sanitizeText(name, 80);
+    if (!safeName) return null;
+    const safeGroup = sanitizeText(groupKey, 20).toLowerCase() || 'chest';
+    const customExercises = Array.isArray(user.customExercises) ? [...user.customExercises] : [];
+    const created: CustomExercise = {
+      id: generateId('exercise'),
+      groupKey: safeGroup,
+      name: safeName,
+      createdAt: new Date().toISOString(),
+    };
+    const nextUser: User = { ...user, customExercises: [...customExercises, created] };
+    const nextData: AppData = {
+      ...data,
+      users: {
+        ...data.users,
+        [nextUser.id]: nextUser,
+      },
+    };
+    await saveData(nextData);
+    set({ data: nextData });
+    return created;
+  },
+  updateCustomExercise: async (exerciseId, patch) => {
+    const { data } = get();
+    const user = storageGetCurrentUser(data);
+    if (!user || !Array.isArray(user.customExercises)) return;
+    const name =
+      typeof patch.name === 'string' ? sanitizeText(patch.name, 80) : undefined;
+    const nextExercises = user.customExercises.map((exercise) =>
+      exercise.id === exerciseId
+        ? {
+            ...exercise,
+            name: name && name.trim() ? name : exercise.name,
+          }
+        : exercise,
+    );
+    const nextUser: User = { ...user, customExercises: nextExercises };
+    const nextData: AppData = {
+      ...data,
+      users: {
+        ...data.users,
+        [nextUser.id]: nextUser,
+      },
+    };
+    await saveData(nextData);
+    set({ data: nextData });
+  },
+  deleteCustomExercise: async (exerciseId) => {
+    const { data } = get();
+    const user = storageGetCurrentUser(data);
+    if (!user || !Array.isArray(user.customExercises)) return;
+    const nextExercises = user.customExercises.filter((exercise) => exercise.id !== exerciseId);
+    const nextUser: User = { ...user, customExercises: nextExercises };
     const nextData: AppData = {
       ...data,
       users: {

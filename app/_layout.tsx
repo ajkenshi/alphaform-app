@@ -73,21 +73,22 @@ export default function RootLayout() {
             <Stack
               screenOptions={{
                 contentStyle: { backgroundColor: theme.colors.background },
+                animation: 'fade',
               }}
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-              <Stack.Screen name="xp" options={{ headerShown: false }} />
-              <Stack.Screen name="workout/new" options={{ headerShown: false }} />
-              <Stack.Screen name="workout/edit" options={{ headerShown: false }} />
-              <Stack.Screen name="workout/history" options={{ headerShown: false }} />
-              <Stack.Screen name="workout/templates" options={{ headerShown: false }} />
-              <Stack.Screen name="workout/[date]" options={{ headerShown: false }} />
+              <Stack.Screen name="xp" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="workout/new" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="workout/edit" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="workout/history" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="workout/templates" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="workout/[date]" options={{ headerShown: false, animation: 'none' }} />
               <Stack.Screen name="settings/backup" options={{ title: 'Backup' }} />
               <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
               <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
             </Stack>
-            <StatusBar style="auto" />
+            <StatusBar style="light" backgroundColor={theme.colors.background} />
           </>
         )}
       </ThemeProvider>

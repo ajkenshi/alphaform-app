@@ -135,50 +135,53 @@ export default function MeasurementsScreen() {
           <ThemedText style={styles.mutedText}>No entries for this day.</ThemedText>
         ) : (
           selectedEntries.map((entry, index) => (
-            <Pressable
-                key={`${selectedDate}-${index}`}
-                style={({ pressed }) => [
-                  styles.detailItem,
-                  entry.kind === 'schedule' ? styles.detailItemSchedule : null,
-                  pressed ? styles.detailItemPressed : null,
-                ]}
-                onPress={() => {
-                  if (entry.kind !== 'schedule') return;
-                  router.push({
-                    pathname: '/workout/new',
-                    params: {
-                      date: entry.date,
-                      templateId: entry.templateId ?? '',
-                      name: entry.templateId ? '' : entry.title,
-                    },
-                  });
-                }}>
-                <View style={styles.detailRow}>
-                  <ThemedText type="defaultSemiBold">{entry.title}</ThemedText>
-                  {entry.kind === 'schedule' ? (
-                    <View style={styles.detailActions}>
-                      <Pill variant="outline" style={styles.detailBadge}>
-                        <ThemedText style={styles.detailBadgeText}>Scheduled</ThemedText>
-                      </Pill>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={16}
-                        color={theme.colors.mutedText}
-                      />
-                    </View>
-                  ) : null}
+          <Pressable
+            key={`${selectedDate}-${index}`}
+            style={({ pressed }) => [
+              styles.detailItem,
+              entry.kind === 'schedule' ? styles.detailItemSchedule : null,
+              pressed ? styles.detailItemPressed : null,
+            ]}
+            onPress={() => {
+              if (entry.kind === 'schedule') {
+                router.push({
+                  pathname: '/workout/new',
+                  params: {
+                    date: entry.date,
+                    templateId: entry.templateId ?? '',
+                    name: entry.templateId ? '' : entry.title,
+                  },
+                });
+                return;
+              }
+              if (entry.kind === 'log') {
+                router.push({ pathname: '/workout/[date]', params: { date: entry.date } });
+              }
+            }}>
+            <View style={styles.detailRow}>
+              <ThemedText type="defaultSemiBold">{entry.title}</ThemedText>
+              {entry.kind === 'schedule' ? (
+                <View style={styles.detailActions}>
+                  <Pill variant="outline" style={styles.detailBadge}>
+                    <ThemedText style={styles.detailBadgeText}>Scheduled</ThemedText>
+                  </Pill>
+                  <Ionicons name="chevron-forward" size={16} color={theme.colors.mutedText} />
                 </View>
-                {entry.subtitle ? (
-                  <ThemedText style={styles.detailSubtitle}>{entry.subtitle}</ThemedText>
-                ) : null}
-                {entry.kind === 'schedule' ? (
-                  <ThemedText style={styles.detailCta}>
-                    {entry.templateId ? 'Tap to start workout' : 'Tap to build workout'}
-                  </ThemedText>
-                ) : null}
-              </Pressable>
-            ))
-          )}
+              ) : null}
+            </View>
+            {entry.subtitle ? (
+              <ThemedText style={styles.detailSubtitle}>{entry.subtitle}</ThemedText>
+            ) : null}
+            {entry.kind === 'schedule' ? (
+              <ThemedText style={styles.detailCta}>
+                {entry.templateId ? 'Tap to start workout' : 'Tap to build workout'}
+              </ThemedText>
+            ) : entry.kind === 'log' ? (
+              <ThemedText style={styles.detailCta}>Tap to view session</ThemedText>
+            ) : null}
+          </Pressable>
+        ))
+      )}
       </GlassCard>
 
       <GlassCard>

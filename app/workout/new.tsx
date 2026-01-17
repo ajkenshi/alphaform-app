@@ -2,17 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { EXERCISE_LIBRARY, getBodyweightLoadFactor, getExerciseName } from '@/core/exerciseLibrary';
-import type { StrengthLoadType, User, WorkoutTemplate, Workset } from '@/core/models';
+import {
+  EXERCISE_LIBRARY,
+  getBodyweightLoadFactor,
+  getExerciseNameForUser,
+} from '@/core/exerciseLibrary';
+import type { CustomExercise, StrengthLoadType, User, WorkoutTemplate, Workset } from '@/core/models';
 import { normalizeWorkoutLog, normalizeWorkset } from '@/core/validation';
 import { todayISO } from '@/core/date';
-import {
-  formatCardioDistance,
-  formatDurationMinutes,
-  getCardioDistanceLabel,
-  isStairClimber,
-  parseDurationInput,
-} from '@/core/cardio';
+import { formatDurationMinutes, getCardioDistanceLabel, isStairClimber, parseDurationInput } from '@/core/cardio';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { generateId } from '@/core/ids';
@@ -22,6 +20,7 @@ import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import { PickerSheet } from '@/ui/PickerSheet';
+import { CustomExerciseModal } from '@/ui/CustomExerciseModal';
 import { getAllWorkoutTemplates } from '@/core/workoutTemplates';
 
 export default function NewWorkoutScreen() {
@@ -36,8 +35,10 @@ export default function NewWorkoutScreen() {
   const loading = useAppStore((state) => state.loading);
   const addWorkoutLog = useAppStore((state) => state.addWorkoutLog);
   const updateCurrentUser = useAppStore((state) => state.updateCurrentUser);
+  const addCustomExercise = useAppStore((state) => state.addCustomExercise);
   const settings = useAppStore((state) => state.data.settings);
   const user = useCurrentUser();
+  const customExercises = user?.customExercises ?? [];
 
   const [date, setDate] = useState(todayISO);
   const [name, setName] = useState('');
@@ -46,6 +47,9 @@ export default function NewWorkoutScreen() {
   const [templateName, setTemplateName] = useState('');
   const weightUnit = settings.units === 'metric' ? 'kg' : 'lbs';
   const [pickerState, setPickerState] = useState<PickerState | null>(null);
+  const [customExerciseModal, setCustomExerciseModal] = useState<CustomExerciseModalState | null>(
+    null,
+  );
   const [editTemplateId, setEditTemplateId] = useState<string | null>(null);
   const isEditingTemplate = Boolean(editTemplateId);
 
@@ -59,7 +63,7 @@ export default function NewWorkoutScreen() {
     if (params?.name) {
       setName(String(params.name));
     }
-  }, [params?.date, params?.name]);
+  }, [params?.date, params?.name, params?.editTemplateId]);
 
   useEffect(() => {
     if (!user || !params?.templateId) return;
@@ -201,7 +205,7 @@ export default function NewWorkoutScreen() {
       return;
     }
     await addWorkoutLog(normalized);
-    router.replace({ pathname: '/(tabs)/workouts' });
+    router.replace({ pathname: '/workout/summary', params: { date: normalized.date } });
   };
 
   const handleSaveTemplate = async () => {
@@ -310,7 +314,9 @@ export default function NewWorkoutScreen() {
         <ThemedText type="defaultSemiBold" style={styles.sectionTitle}>Sets of the day</ThemedText>
 
         {cards.map((card) => {
-          const exerciseOptions = card.groupKey ? getExercisePickerItems(card.groupKey) : [];
+          const exerciseOptions = card.groupKey
+            ? getExercisePickerItems(card.groupKey, customExercises)
+            : [];
           const selectedExerciseValue = getBaseIdForVariation(card.exerciseId) ?? card.exerciseId;
           const isBodyweight = isBodyweightExercise(card.exerciseId);
           const loadType = getLoadTypeForCard(card);
@@ -359,7 +365,9 @@ export default function NewWorkoutScreen() {
                     }}
                   >
                     <ThemedText style={styles.pickerText}>
-                      {card.exerciseId ? getExerciseName(card.exerciseId) ?? card.exerciseId : 'Exercise'}
+                      {card.exerciseId
+                        ? getExerciseNameForUser(card.exerciseId, customExercises) ?? card.exerciseId
+                        : 'Exercise'}
                     </ThemedText>
                   </Pressable>
                 </View>
@@ -733,6 +741,17 @@ export default function NewWorkoutScreen() {
             return;
           }
           if (pickerState.kind === 'exercise') {
+            if (value === CUSTOM_EXERCISE_ITEM_VALUE) {
+              const card = cards.find((item) => item.id === pickerState.cardId);
+              const groupKey = card?.groupKey ?? '';
+              setPickerState(null);
+              if (!groupKey) {
+                setMessage('Select a muscle group first.');
+                return;
+              }
+              setCustomExerciseModal({ cardId: pickerState.cardId, groupKey });
+              return;
+            }
             const variationGroup = VARIATION_GROUPS.find((group) => group.baseId === value);
             if (variationGroup) {
               setPickerState({
@@ -765,6 +784,40 @@ export default function NewWorkoutScreen() {
             setPickerState(null);
             return;
           }
+        }}
+      />
+      <CustomExerciseModal
+        visible={Boolean(customExerciseModal)}
+        title="Add custom exercise"
+        groupLabel={
+          customExerciseModal
+            ? labelFromGroupKey(customExerciseModal.groupKey)
+            : 'Custom'
+        }
+        confirmText="Add"
+        onClose={() => setCustomExerciseModal(null)}
+        onSubmit={async (name) => {
+          if (!customExerciseModal) return;
+          if (!user) {
+            setMessage('Create a user first.');
+            return;
+          }
+          const groupKey = customExerciseModal.groupKey;
+          if (findExistingCustomExercise(customExercises, name, groupKey)) {
+            setMessage('A custom exercise with that name already exists.');
+            return;
+          }
+          setMessage('');
+          const created = await addCustomExercise({ groupKey, name });
+          if (!created) {
+            setMessage('Unable to create custom exercise.');
+            return;
+          }
+          updateCard(customExerciseModal.cardId, {
+            exerciseId: created.id,
+            loadType: getDefaultLoadType(created.id),
+          });
+          setCustomExerciseModal(null);
         }}
       />
     </Screen>
@@ -1422,15 +1475,23 @@ const VARIATION_BASE_BY_ID = new Map<string, string>(
     group.variants.map((variant) => [variant.value, group.baseId] as [string, string]),
   ),
 );
+const CUSTOM_EXERCISE_ITEM_VALUE = '__custom_exercise__';
 
 function getBaseIdForVariation(exerciseId: string): string | undefined {
   return VARIATION_BASE_BY_ID.get(exerciseId);
 }
 
-function getExercisePickerItems(groupKey: string): { label: string; value: string }[] {
+function getExercisePickerItems(
+  groupKey: string,
+  customExercises: CustomExercise[],
+): { label: string; value: string }[] {
   const exercises = EXERCISE_LIBRARY[groupKey] || [];
-  const items = exercises
+  const libraryItems = exercises
     .filter((exercise) => !VARIATION_VARIANT_IDS.has(exercise.id))
+    .map((exercise) => ({ label: exercise.name, value: exercise.id }));
+  const customItems = customExercises
+    .filter((exercise) => exercise.groupKey === groupKey)
+    .sort((a, b) => a.name.localeCompare(b.name))
     .map((exercise) => ({ label: exercise.name, value: exercise.id }));
   const variationItems = VARIATION_GROUPS.filter((group) => group.groupKey === groupKey).map(
     (group) => ({
@@ -1438,8 +1499,11 @@ function getExercisePickerItems(groupKey: string): { label: string; value: strin
       value: group.baseId,
     }),
   );
-  if (!variationItems.length) return items;
-  return [...variationItems, ...items];
+  const combined =
+    variationItems.length > 0
+      ? [...variationItems, ...customItems, ...libraryItems]
+      : [...customItems, ...libraryItems];
+  return [...combined, { label: '+ Add custom exercise...', value: CUSTOM_EXERCISE_ITEM_VALUE }];
 }
 
 function cardExerciseVariationValue(cards: WorkoutCard[], cardId: string): string | undefined {
@@ -1504,6 +1568,11 @@ type PickerState = {
   items: { label: string; value: string }[];
   selectedValue?: string;
   searchable?: boolean;
+};
+
+type CustomExerciseModalState = {
+  cardId: string;
+  groupKey: string;
 };
 
 type WorkoutCardSet = {
@@ -1594,6 +1663,18 @@ function formatDistanceInputValue(value?: number, exerciseId?: string): string {
   return isStairClimber(exerciseId) ? String(Math.round(value)) : value.toFixed(1);
 }
 
+function findExistingCustomExercise(
+  customExercises: CustomExercise[],
+  name: string,
+  groupKey: string,
+): CustomExercise | undefined {
+  const needle = name.trim().toLowerCase();
+  return customExercises.find(
+    (exercise) =>
+      exercise.groupKey === groupKey && exercise.name.trim().toLowerCase() === needle,
+  );
+}
+
 function cardsFromWorksets(worksets: Workset[]): WorkoutCard[] {
   if (!worksets.length) return [createEmptyCard()];
   const map = new Map<string, WorkoutCard>();
@@ -1649,7 +1730,8 @@ function buildWorksets(cards: WorkoutCard[], user: User | null): Workset[] {
   const bodyWeight = getCurrentBodyWeight(user);
   return cards.flatMap((card) => {
     if (!card.groupKey || !card.exerciseId || !card.sets.length) return [];
-    const exerciseName = getExerciseName(card.exerciseId) ?? card.exerciseId;
+    const exerciseName =
+      getExerciseNameForUser(card.exerciseId, user?.customExercises) ?? card.exerciseId;
     return card.sets.map((set) => {
       const workset: Partial<Workset> =
         card.type === 'cardio'
@@ -1699,26 +1781,28 @@ function buildWorksets(cards: WorkoutCard[], user: User | null): Workset[] {
 
 function buildTemplateWorksets(cards: WorkoutCard[], user: User | null): Workset[] {
   const bodyWeight = getCurrentBodyWeight(user);
-  return cards.flatMap((card) => {
-    if (!card.groupKey || !card.exerciseId) return [];
-    const exerciseName = getExerciseName(card.exerciseId) ?? card.exerciseId;
+  const results: Workset[] = [];
+  cards.forEach((card) => {
+    if (!card.groupKey || !card.exerciseId) return;
+    const exerciseName =
+      getExerciseNameForUser(card.exerciseId, user?.customExercises) ?? card.exerciseId;
     if (card.type === 'cardio') {
-      return [
-        {
-          type: 'cardio',
-          group: 'cardio',
-          exerciseId: card.exerciseId,
-          exercise: exerciseName,
-          sets: 1,
-          durationMinutes: 1,
-          distance: null,
-        },
-      ];
+      results.push({
+        type: 'cardio',
+        group: 'cardio',
+        exerciseId: card.exerciseId,
+        exercise: exerciseName,
+        sets: 1,
+        durationMinutes: 1,
+        distance: null,
+      });
+      return;
     }
     const loadType = getLoadTypeForCard(card);
     const isBodyweight = isBodyweightExercise(card.exerciseId);
-    const baseWeight = isBodyweight && bodyWeight ? bodyWeight * getBodyweightLoadFactor(card.exerciseId) : 0;
-    const workset: Workset = {
+    const baseWeight =
+      isBodyweight && bodyWeight ? bodyWeight * getBodyweightLoadFactor(card.exerciseId) : 0;
+    results.push({
       type: 'strength',
       group: card.groupKey,
       exerciseId: card.exerciseId,
@@ -1728,7 +1812,7 @@ function buildTemplateWorksets(cards: WorkoutCard[], user: User | null): Workset
       repsPerSet: 0,
       weight: baseWeight || 0,
       loadType: isBodyweight ? loadType : undefined,
-    };
-    return [workset];
+    });
   });
+  return results;
 }

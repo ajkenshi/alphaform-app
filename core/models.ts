@@ -62,6 +62,13 @@ export interface WorkoutTemplate {
   createdAt?: string;
 }
 
+export interface CustomExercise {
+  id: ExerciseId;
+  groupKey: string;
+  name: string;
+  createdAt?: string;
+}
+
 export interface MeasurementLog {
   date: ISODateString;
   chest?: number;
@@ -108,6 +115,7 @@ export interface User {
   workoutTemplates: WorkoutTemplate[];
   workoutTemplateOrder?: string[];
   hiddenTemplateIds?: string[];
+  customExercises?: CustomExercise[];
 }
 
 export interface AppData {

@@ -1,4 +1,4 @@
-import type { ExerciseId } from './models';
+import type { CustomExercise, ExerciseId } from './models';
 
 export type ExerciseEntry = { id: ExerciseId; name: string };
 
@@ -203,4 +203,32 @@ const BODYWEIGHT_LOAD_FACTORS: Partial<Record<ExerciseId, number>> = {
 
 export function getBodyweightLoadFactor(exerciseId: ExerciseId): number {
   return BODYWEIGHT_LOAD_FACTORS[exerciseId] ?? 0.7;
+}
+
+export function getCustomExerciseName(
+  exerciseId: ExerciseId,
+  customExercises?: CustomExercise[],
+): string | null {
+  if (!customExercises?.length) return null;
+  const match = customExercises.find((exercise) => exercise.id === exerciseId);
+  return match ? match.name : null;
+}
+
+export function getExerciseNameForUser(
+  exerciseId: ExerciseId,
+  customExercises?: CustomExercise[],
+): string | null {
+  return getCustomExerciseName(exerciseId, customExercises) ?? getExerciseName(exerciseId);
+}
+
+export function getAllExercisesForUser(
+  customExercises?: CustomExercise[],
+): { id: ExerciseId; name: string; group: string }[] {
+  const results = [...getAllExercises()];
+  if (!customExercises?.length) return results;
+  customExercises.forEach((exercise) => {
+    if (!exercise?.id || !exercise?.name) return;
+    results.push({ id: exercise.id, name: exercise.name, group: exercise.groupKey });
+  });
+  return results;
 }

@@ -57,6 +57,19 @@ export default function OnboardingScreen() {
     setStep(1);
   };
 
+  const handleDisplayNameChange = (value: string) => {
+    const cleaned = value.replace(/[^A-Za-z\s]/g, '');
+    setDisplayName(cleaned);
+  };
+
+  const handleAgeChange = (value: string) => {
+    const numeric = value.replace(/\D/g, '');
+    setAge(numeric);
+  };
+
+  const handleNumericChange = (value: string) => value.replace(/[^\d.]/g, '');
+  const handleIntegerChange = (value: string) => value.replace(/\D/g, '');
+
   const handleBasicsNext = () => {
     setMessage('');
     const cleanName = sanitizeText(displayName, 50);
@@ -188,7 +201,7 @@ export default function OnboardingScreen() {
             <TextInput
               style={styles.input}
               value={displayName}
-              onChangeText={setDisplayName}
+              onChangeText={handleDisplayNameChange}
               placeholder="Display name"
               placeholderTextColor={theme.colors.mutedText}
             />
@@ -204,7 +217,7 @@ export default function OnboardingScreen() {
             <TextInput
               style={styles.input}
               value={age}
-              onChangeText={setAge}
+              onChangeText={handleAgeChange}
               placeholder="Age"
               placeholderTextColor={theme.colors.mutedText}
               keyboardType="numeric"
@@ -241,7 +254,7 @@ export default function OnboardingScreen() {
               <TextInput
                 style={styles.input}
                 value={heightCm}
-                onChangeText={setHeightCm}
+                onChangeText={(value) => setHeightCm(handleIntegerChange(value))}
                 placeholder={`Height (${heightLabel})`}
                 placeholderTextColor={theme.colors.mutedText}
                 keyboardType="numeric"
@@ -251,7 +264,7 @@ export default function OnboardingScreen() {
                 <TextInput
                   style={[styles.input, styles.halfInput]}
                   value={heightFeet}
-                  onChangeText={setHeightFeet}
+                  onChangeText={(value) => setHeightFeet(handleIntegerChange(value))}
                   placeholder="Height (ft)"
                   placeholderTextColor={theme.colors.mutedText}
                   keyboardType="numeric"
@@ -259,7 +272,7 @@ export default function OnboardingScreen() {
                 <TextInput
                   style={[styles.input, styles.halfInput]}
                   value={heightInches}
-                  onChangeText={setHeightInches}
+                  onChangeText={(value) => setHeightInches(handleIntegerChange(value))}
                   placeholder="Height (in)"
                   placeholderTextColor={theme.colors.mutedText}
                   keyboardType="numeric"
@@ -269,7 +282,7 @@ export default function OnboardingScreen() {
             <TextInput
               style={styles.input}
               value={currentWeight}
-              onChangeText={setCurrentWeight}
+              onChangeText={(value) => setCurrentWeight(handleNumericChange(value))}
               placeholder={`Current weight (${weightLabel})`}
               placeholderTextColor={theme.colors.mutedText}
               keyboardType="numeric"
@@ -277,7 +290,7 @@ export default function OnboardingScreen() {
             <TextInput
               style={styles.input}
               value={goalWeight}
-              onChangeText={setGoalWeight}
+              onChangeText={(value) => setGoalWeight(handleNumericChange(value))}
               placeholder={`Goal weight (${weightLabel})`}
               placeholderTextColor={theme.colors.mutedText}
               keyboardType="numeric"

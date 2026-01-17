@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type {
   AppData,
+  CustomExercise,
   MeasurementLog,
   ScheduleItem,
   User,
@@ -154,6 +155,7 @@ export function createUser(
     workoutTemplates: [],
     workoutTemplateOrder: [],
     hiddenTemplateIds: [],
+    customExercises: [],
   };
 
   const nextUsers = { ...data.users, [id]: user };
@@ -304,6 +306,7 @@ function sanitizeUsers(input: any): Record<string, User> {
       hiddenTemplateIds: Array.isArray(raw.hiddenTemplateIds)
         ? raw.hiddenTemplateIds.filter((id: string) => typeof id === 'string')
         : [],
+      customExercises: sanitizeCustomExercises(raw.customExercises),
     };
     users[user.id] = user;
   });
@@ -345,6 +348,24 @@ function sanitizeSchedule(raw: ScheduleItem): ScheduleItem {
     createdAt: typeof raw?.createdAt === 'string' ? raw.createdAt : undefined,
     repeat: raw?.repeat === 'multi' || raw?.repeat === 'weekly' ? raw.repeat : undefined,
   };
+}
+
+function sanitizeCustomExercises(input: any): CustomExercise[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  return input
+    .map((raw) => {
+      const id = typeof raw?.id === 'string' ? raw.id : generateId('exercise');
+      const name = sanitizeText(raw?.name, 80) || 'Custom exercise';
+      const groupKey = sanitizeText(raw?.groupKey, 20).toLowerCase() || 'chest';
+      const createdAt = typeof raw?.createdAt === 'string' ? raw.createdAt : undefined;
+      return { id, name, groupKey, createdAt };
+    })
+    .filter((exercise) => {
+      if (!exercise.id || seen.has(exercise.id)) return false;
+      seen.add(exercise.id);
+      return true;
+    });
 }
 
 function hasMeasurementValues(entry: MeasurementLog): boolean {

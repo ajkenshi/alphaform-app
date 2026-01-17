@@ -4,6 +4,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
+import { StaticTabBar } from '@/ui/StaticTabBar';
 import { theme } from '@/ui/theme';
 import { useCurrentUser } from '@/state/useAppStore';
 
@@ -11,7 +12,7 @@ export default function XpInfoScreen() {
   const user = useCurrentUser();
 
   return (
-    <Screen currentUserName={user?.name} scroll>
+    <Screen currentUserName={user?.name} scroll floatingFooter={<StaticTabBar />}>
       <View style={styles.pageHeader}>
         <ThemedText type="title">How AlphaForm works</ThemedText>
         <ThemedText style={styles.subtitle}>

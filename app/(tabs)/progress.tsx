@@ -7,7 +7,7 @@ import type { MeasurementLog, Units, User } from '@/core/models';
 import { formatDateDisplay, sortByDateDesc, todayISO } from '@/core/date';
 import { getPRs } from '@/core/analytics';
 import { formatCardioDistance, formatDurationMinutes, shouldCountDistance } from '@/core/cardio';
-import { getAllExercises } from '@/core/exerciseLibrary';
+import { getAllExercisesForUser } from '@/core/exerciseLibrary';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { theme } from '@/ui/theme';
@@ -86,9 +86,11 @@ export default function ProgressScreen() {
 
   const exerciseGroupMap = useMemo(() => {
     const map = new Map<string, string>();
-    getAllExercises().forEach((exercise) => map.set(exercise.id, exercise.group));
+    getAllExercisesForUser(currentUser?.customExercises).forEach((exercise) =>
+      map.set(exercise.id, exercise.group),
+    );
     return map;
-  }, []);
+  }, [currentUser?.customExercises]);
 
   const entries = useMemo(() => {
     if (!currentUser?.measurementLogs?.length) return [];
