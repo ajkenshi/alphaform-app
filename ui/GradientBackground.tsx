@@ -7,20 +7,28 @@ import { theme } from '@/ui/theme';
 type GradientBackgroundProps = {
   children?: ReactNode;
   showHighlight?: boolean;
+  highContrast?: boolean;
 };
 
-export function GradientBackground({ children, showHighlight = false }: GradientBackgroundProps) {
+export function GradientBackground({
+  children,
+  showHighlight = false,
+  highContrast = false,
+}: GradientBackgroundProps) {
+  const colors = highContrast
+    ? ['#05060d', '#05060d', '#05060d']
+    : [theme.colors.background, theme.colors.surface, '#0B1026'];
   return (
     <View style={styles.container}>
       <View style={styles.base} />
       <LinearGradient
-        colors={[theme.colors.background, theme.colors.surface, '#0B1026']}
+        colors={colors}
         locations={[0, 0.55, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      {showHighlight ? (
+      {showHighlight && !highContrast ? (
         <>
           <LinearGradient
             colors={['rgba(75, 140, 255, 0.32)', 'rgba(75, 140, 255, 0)']}

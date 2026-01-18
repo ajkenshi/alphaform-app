@@ -8,7 +8,7 @@ import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
-import { SegmentedControl } from '@/ui/SegmentedControl';
+import { IconSegmentedControl } from '@/ui/IconSegmentedControl';
 import { Pill } from '@/ui/Pill';
 import { ConfirmModal } from '@/ui/ConfirmModal';
 import { formatDateDisplay } from '@/core/date';
@@ -59,14 +59,16 @@ export default function MeasurementsScreen() {
 
       <View style={styles.calendarShell}>
         <View style={styles.calendarControls}>
-          <SegmentedControl
+          <IconSegmentedControl
             value={mode}
             options={[
-              { label: 'Workouts', value: 'workouts' },
-              { label: 'Measurements', value: 'measurements' },
-              { label: 'Weight', value: 'weight' },
+              { label: 'Workouts', value: 'workouts', icon: 'barbell-outline' },
+              { label: 'Measurements', value: 'measurements', icon: 'analytics-outline' },
+              { label: 'Weight', value: 'weight', icon: 'trending-up-outline' },
             ]}
-            onChange={setMode}
+            onChange={(value) =>
+              setMode(value as 'workouts' | 'measurements' | 'weight')
+            }
           />
           <View style={styles.calendarNav}>
             <Pressable style={styles.navButton} onPress={() => setViewDate(prevMonth(viewDate))}>

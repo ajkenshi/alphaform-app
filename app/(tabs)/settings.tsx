@@ -116,6 +116,7 @@ export default function SettingsScreen() {
                 <Ionicons name="chevron-down" size={16} color={theme.colors.textSecondary} />
               </Pressable>
             </View>
+
           </View>
 
           <View style={styles.settingsActions}>

@@ -20,6 +20,9 @@ export interface AppSettings {
   weightPrecision: number;
   measurementUnit: MeasurementUnit;
   reminders: ReminderSettings;
+  highContrast?: boolean;
+  textScale?: 'normal' | 'large';
+  language?: string;
 }
 
 export interface WorksetStrength {
@@ -109,6 +112,8 @@ export interface User {
   goalMode: string;
   goalType: string;
   bodyFat: number | null;
+  experienceLevel?: 'beginner' | 'intermediate' | 'advanced';
+  preferredPlanId?: string;
   logs: WorkoutLog[];
   measurementLogs: MeasurementLog[];
   schedules: ScheduleItem[];

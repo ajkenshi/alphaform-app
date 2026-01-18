@@ -41,6 +41,11 @@ export default function OnboardingScreen() {
   const [heightCm, setHeightCm] = useState('');
   const [currentWeight, setCurrentWeight] = useState('');
   const [goalWeight, setGoalWeight] = useState('');
+  const [bodyFat, setBodyFat] = useState('');
+  const [experience, setExperience] = useState<'beginner' | 'intermediate' | 'advanced'>(
+    'beginner',
+  );
+  const [goalFocus, setGoalFocus] = useState<'fat_loss' | 'muscle_gain' | 'recomp'>('fat_loss');
 
   useEffect(() => {
     if (!hydrated || loading) return;
@@ -69,6 +74,7 @@ export default function OnboardingScreen() {
 
   const handleNumericChange = (value: string) => value.replace(/[^\d.]/g, '');
   const handleIntegerChange = (value: string) => value.replace(/\D/g, '');
+  const handleBodyFatChange = (value: string) => setBodyFat(handleNumericChange(value));
 
   const handleBasicsNext = () => {
     setMessage('');
@@ -91,6 +97,8 @@ export default function OnboardingScreen() {
     const parsedAge = toNumberSafe(age, { min: 5, max: 120, allowZero: false });
     const parsedWeight = toNumberSafe(currentWeight, { min: 1, max: 2000, allowZero: false });
     const parsedGoalWeight = toNumberSafe(goalWeight, { min: 1, max: 2000, allowZero: false });
+    const parsedBodyFat =
+      bodyFat.trim().length > 0 ? toNumberSafe(bodyFat, { min: 2, max: 60, allowZero: false }) : null;
 
     if (!cleanName) {
       setMessage('Display name is required.');
@@ -129,6 +137,10 @@ export default function OnboardingScreen() {
         return;
       }
     }
+    if (bodyFat.trim().length > 0 && parsedBodyFat === null) {
+      setMessage('Enter a valid body fat % (2-60).');
+      return;
+    }
 
     await updateSettings({
       units,
@@ -138,11 +150,14 @@ export default function OnboardingScreen() {
       age: parsedAge,
       gender,
       goalMode,
+      goalType: goalFocus,
       units,
       heightFeet: parsedFeet,
       heightInches: parsedInches,
       startWeight: parsedWeight,
       goalWeight: parsedGoalWeight,
+      bodyFat: parsedBodyFat ?? undefined,
+      experienceLevel: experience,
     });
     router.replace({ pathname: '/(tabs)/workouts' });
   };
@@ -250,6 +265,28 @@ export default function OnboardingScreen() {
               ]}
               onChange={setUnits}
             />
+            <SegmentedControl
+              value={experience}
+              options={[
+                { label: 'Beginner', value: 'beginner' },
+                { label: 'Intermediate', value: 'intermediate' },
+                { label: 'Advanced', value: 'advanced' },
+              ]}
+              onChange={(value) =>
+                setExperience(value as 'beginner' | 'intermediate' | 'advanced')
+              }
+            />
+            <SegmentedControl
+              value={goalFocus}
+              options={[
+                { label: 'Fat loss', value: 'fat_loss' },
+                { label: 'Muscle gain', value: 'muscle_gain' },
+                { label: 'Recomp', value: 'recomp' },
+              ]}
+              onChange={(value) =>
+                setGoalFocus(value as 'fat_loss' | 'muscle_gain' | 'recomp')
+              }
+            />
             {units === 'metric' ? (
               <TextInput
                 style={styles.input}
@@ -281,6 +318,14 @@ export default function OnboardingScreen() {
             )}
             <TextInput
               style={styles.input}
+              value={bodyFat}
+              onChangeText={handleBodyFatChange}
+              placeholder="Body fat % (optional)"
+              placeholderTextColor={theme.colors.mutedText}
+              keyboardType="numeric"
+            />
+            <TextInput
+              style={styles.input}
               value={currentWeight}
               onChangeText={(value) => setCurrentWeight(handleNumericChange(value))}
               placeholder={`Current weight (${weightLabel})`}
@@ -300,8 +345,8 @@ export default function OnboardingScreen() {
                 <ThemedText style={styles.secondaryButtonText}>Back</ThemedText>
               </Pressable>
               <PrimaryButton
-                title="Create account"
-                onPress={handleCreate}
+                title="Next"
+                onPress={handleGoalsNext}
                 style={styles.primaryButton}
               />
             </View>

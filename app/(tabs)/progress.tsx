@@ -14,6 +14,7 @@ import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { IconSegmentedControl } from '@/ui/IconSegmentedControl';
 import { Pill } from '@/ui/Pill';
 import { PickerSheet } from '@/ui/PickerSheet';
 import { ConfirmModal } from '@/ui/ConfirmModal';
@@ -236,14 +237,14 @@ export default function ProgressScreen() {
 
       <View style={styles.progressShell}>
         <View style={styles.progressSwitch}>
-          <SegmentedControl
+          <IconSegmentedControl
             value={mode}
             onChange={(next) => setMode(next as ModeKey)}
             options={[
-              { label: 'Body Composition', value: 'composition' },
-              { label: 'Measurements', value: 'measurements' },
-              { label: 'Performance', value: 'performance' },
-              { label: 'Cardio', value: 'cardio' },
+              { label: 'Body', value: 'composition', icon: 'body-outline' },
+              { label: 'Measure', value: 'measurements', icon: 'analytics-outline' },
+              { label: 'Strength', value: 'performance', icon: 'barbell-outline' },
+              { label: 'Cardio', value: 'cardio', icon: 'heart-outline' },
             ]}
           />
         </View>

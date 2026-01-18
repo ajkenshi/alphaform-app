@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import DraggableFlatList, {
@@ -33,10 +33,33 @@ export default function WorkoutTemplatesScreen() {
   const templates = useMemo(() => getAllWorkoutTemplates(user), [user]);
   const [editTemplates, setEditTemplates] = useState<WorkoutTemplate[]>(templates);
   const [deleteTarget, setDeleteTarget] = useState<WorkoutTemplate | null>(null);
+  const [search, setSearch] = useState('');
+  const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [durationFilter, setDurationFilter] = useState<'all' | 'short' | 'medium' | 'long'>('all');
 
   useEffect(() => {
     setEditTemplates(templates);
   }, [templates]);
+
+  const filteredTemplates = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return (showEditBadge ? editTemplates : templates).filter((template) => {
+      const matchesSearch =
+        !needle ||
+        template.name.toLowerCase().includes(needle) ||
+        template.worksets.some((ws) => ws.exercise.toLowerCase().includes(needle));
+      const matchesGroup =
+        groupFilter === 'all' ||
+        template.worksets.some((ws) => ws.group?.toLowerCase() === groupFilter);
+      const length = template.worksets.length;
+      const matchesDuration =
+        durationFilter === 'all' ||
+        (durationFilter === 'short' && length <= 4) ||
+        (durationFilter === 'medium' && length > 4 && length <= 8) ||
+        (durationFilter === 'long' && length > 8);
+      return matchesSearch && matchesGroup && matchesDuration;
+    });
+  }, [editTemplates, templates, search, groupFilter, durationFilter, showEditBadge]);
 
   if (!hydrated || loading) {
     return (
@@ -186,13 +209,48 @@ export default function WorkoutTemplatesScreen() {
             ) : null}
           </View>
         </View>
+        <View style={styles.filterCard}>
+          <TextInput
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search templates or exercises"
+            placeholderTextColor={theme.colors.mutedText}
+          />
+          <View style={styles.chipRow}>
+            {['all', 'short', 'medium', 'long'].map((value) => (
+              <Pressable
+                key={value}
+                style={[styles.chip, durationFilter === value ? styles.chipActive : null]}
+                onPress={() => setDurationFilter(value as typeof durationFilter)}
+              >
+                <ThemedText style={styles.chipText}>
+                  {value === 'all' ? 'Any length' : value.charAt(0).toUpperCase() + value.slice(1)}
+                </ThemedText>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.chipRow}>
+            {['all', ...GROUP_ORDER].map((group) => (
+              <Pressable
+                key={group}
+                style={[styles.chip, groupFilter === group ? styles.chipActive : null]}
+                onPress={() => setGroupFilter(group)}
+              >
+                <ThemedText style={styles.chipText}>
+                  {group === 'all' ? 'All muscles' : labelFromGroupKey(group)}
+                </ThemedText>
+              </Pressable>
+            ))}
+          </View>
+        </View>
         {!user ? (
           <ThemedText style={styles.mutedText}>Create a user first.</ThemedText>
-        ) : templates.length === 0 ? (
-          <ThemedText style={styles.mutedText}>No templates yet.</ThemedText>
+        ) : filteredTemplates.length === 0 ? (
+          <ThemedText style={styles.mutedText}>No templates match your filters yet.</ThemedText>
         ) : showEditBadge ? (
           <DraggableFlatList
-            data={editTemplates}
+            data={filteredTemplates}
             keyExtractor={(item) => item.id}
             renderItem={renderTemplateCard}
             onDragEnd={({ data }) => handleReorder(data)}
@@ -201,7 +259,7 @@ export default function WorkoutTemplatesScreen() {
             ItemSeparatorComponent={() => <View style={styles.itemSeparator} />}
           />
         ) : (
-          templates.map((template, index) =>
+          filteredTemplates.map((template, index) =>
             renderTemplateCard({
               item: template,
               drag: () => {},
@@ -226,6 +284,14 @@ export default function WorkoutTemplatesScreen() {
     </Screen>
   );
 }
+
+function labelFromGroupKey(key: string): string {
+  return key
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+const GROUP_ORDER = ['chest', 'triceps', 'back', 'biceps', 'shoulders', 'legs', 'cardio'] as const;
 
 const styles = StyleSheet.create({
   topRow: {
@@ -277,6 +343,41 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit-Medium',
   },
   badgeText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  filterCard: {
+    marginTop: theme.spacing.sm,
+    gap: theme.spacing.sm,
+  },
+  searchInput: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    color: theme.colors.text,
+    backgroundColor: 'rgba(10, 16, 36, 0.7)',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.xs,
+  },
+  chip: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    backgroundColor: 'rgba(10, 14, 35, 0.5)',
+  },
+  chipActive: {
+    borderColor: 'rgba(124, 255, 196, 0.5)',
+    backgroundColor: 'rgba(12, 20, 38, 0.7)',
+  },
+  chipText: {
     color: theme.colors.text,
     fontSize: 12,
     fontFamily: 'Outfit-Medium',

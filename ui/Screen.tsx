@@ -7,6 +7,7 @@ import { GradientBackground } from '@/ui/GradientBackground';
 import { TopHeader } from '@/ui/TopHeader';
 import { theme } from '@/ui/theme';
 import { SideMenu } from '@/ui/SideMenu';
+import { useAppStore } from '@/state/useAppStore';
 
 type ScreenProps = {
   children: ReactNode;
@@ -28,12 +29,13 @@ export function Screen({
   floatingFooter,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const settings = useAppStore((state) => state.data.settings);
   const [menuOpen, setMenuOpen] = useState(false);
   const isFocused = useIsFocused();
   const contentOpacity = useRef(new Animated.Value(0)).current;
   const contentTranslate = useRef(new Animated.Value(6)).current;
   const paddingBottom = insets.bottom + theme.spacing.xl + FLOATING_TAB_HEIGHT;
-  const paddingTop = Math.max(insets.top, theme.spacing.lg);
+  const paddingTop = insets.top + theme.spacing.md;
 
   useEffect(() => {
     if (isFocused) {
@@ -102,5 +104,8 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: theme.spacing.lg,
     gap: theme.spacing.md,
+  },
+  highContrast: {
+    backgroundColor: '#05060d',
   },
 });

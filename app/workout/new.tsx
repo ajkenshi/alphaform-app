@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
   EXERCISE_LIBRARY,
@@ -22,6 +23,7 @@ import { PrimaryButton } from '@/ui/PrimaryButton';
 import { PickerSheet } from '@/ui/PickerSheet';
 import { CustomExerciseModal } from '@/ui/CustomExerciseModal';
 import { getAllWorkoutTemplates } from '@/core/workoutTemplates';
+import { ConfirmModal } from '@/ui/ConfirmModal';
 
 export default function NewWorkoutScreen() {
   const router = useRouter();
@@ -52,6 +54,8 @@ export default function NewWorkoutScreen() {
   );
   const [editTemplateId, setEditTemplateId] = useState<string | null>(null);
   const isEditingTemplate = Boolean(editTemplateId);
+  const [isRestoringDraft, setIsRestoringDraft] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   useEffect(() => {
     if (params?.editTemplateId) {
@@ -64,6 +68,26 @@ export default function NewWorkoutScreen() {
       setName(String(params.name));
     }
   }, [params?.date, params?.name, params?.editTemplateId]);
+
+  // Restore draft if available
+  useEffect(() => {
+    const restoreDraft = async () => {
+      setIsRestoringDraft(true);
+      try {
+        const raw = await AsyncStorage.getItem(DRAFT_KEY);
+        if (!raw) return;
+        const draft = JSON.parse(raw);
+        if (draft?.cards?.length) setCards(draft.cards);
+        if (draft?.date) setDate(draft.date);
+        if (draft?.name) setName(draft.name);
+      } catch {
+        // ignore draft errors silently
+      } finally {
+        setIsRestoringDraft(false);
+      }
+    };
+    restoreDraft();
+  }, []);
 
   useEffect(() => {
     if (!user || !params?.templateId) return;
@@ -154,8 +178,49 @@ export default function NewWorkoutScreen() {
     setCards((prev) => [...prev, createEmptyCard()]);
   };
 
+  const handleCopyPreviousWorkout = () => {
+    if (!user || !Array.isArray(user.logs) || !user.logs.length) {
+      setMessage('No previous workout to copy.');
+      return;
+    }
+    const sorted = [...user.logs].sort((a, b) => (a.date > b.date ? -1 : 1));
+    const last = sorted[0];
+    if (!last || !last.worksets?.length) {
+      setMessage('Last workout has no sets.');
+      return;
+    }
+    setCards(cardsFromWorksets(last.worksets));
+    setName(last.name || '');
+    setDate(todayISO);
+    setMessage('Loaded previous workout.');
+  };
+
+  const handleCancelWorkout = async () => {
+    await AsyncStorage.removeItem(DRAFT_KEY);
+    await AsyncStorage.removeItem(PENDING_KEY);
+    setCards([createEmptyCard()]);
+    setName('');
+    setMessage('');
+    router.replace({ pathname: '/(tabs)/workouts' });
+  };
+
   const handleRemoveExerciseCard = (cardId: string) => {
     setCards((prev) => (prev.length <= 1 ? prev : prev.filter((card) => card.id !== cardId)));
+  };
+
+  const handlePreset = (cardId: string, field: 'reps' | 'weight', value: number) => {
+    updateCard(cardId, { [field]: String(value) } as Partial<WorkoutCard>);
+  };
+
+  const handleRepeatLastSet = (cardId: string) => {
+    setCards((prev) =>
+      prev.map((card) => {
+        if (card.id !== cardId) return card;
+        if (!card.sets.length) return card;
+        const last = card.sets[card.sets.length - 1];
+        return { ...card, sets: [...card.sets, { ...last }] };
+      }),
+    );
   };
 
   const updateCard = (cardId: string, patch: Partial<WorkoutCard>) => {
@@ -204,8 +269,21 @@ export default function NewWorkoutScreen() {
       setMessage('Workout is incomplete.');
       return;
     }
-    await addWorkoutLog(normalized);
-    router.replace({ pathname: '/workout/summary', params: { date: normalized.date } });
+    try {
+      await addWorkoutLog(normalized);
+      await AsyncStorage.removeItem(DRAFT_KEY);
+      router.replace({ pathname: '/workout/summary', params: { date: normalized.date } });
+    } catch (error) {
+      try {
+        const raw = (await AsyncStorage.getItem(PENDING_KEY)) || '[]';
+        const queued = JSON.parse(raw);
+        queued.push(normalized);
+        await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(queued));
+        setMessage('Saved offline. Will retry when online.');
+      } catch {
+        setMessage('Unable to save right now. Please try again.');
+      }
+    }
   };
 
   const handleSaveTemplate = async () => {
@@ -247,6 +325,20 @@ export default function NewWorkoutScreen() {
     setMessage('Template saved.');
   };
 
+  // Autosave draft
+  useEffect(() => {
+    if (isRestoringDraft) return;
+    const saveDraft = async () => {
+      try {
+        const payload = JSON.stringify({ cards, date, name });
+        await AsyncStorage.setItem(DRAFT_KEY, payload);
+      } catch {
+        // silent fail
+      }
+    };
+    saveDraft();
+  }, [cards, date, name, isRestoringDraft]);
+
   if (!hydrated || loading) {
     return (
       <Screen currentUserName={user?.name} scroll={false}>
@@ -264,6 +356,9 @@ export default function NewWorkoutScreen() {
       <View style={styles.topRow}>
         <Pressable style={styles.backButton} onPress={() => router.back()}>
           <ThemedText style={styles.backButtonText}>Back</ThemedText>
+        </Pressable>
+        <Pressable style={styles.copyButton} onPress={handleCopyPreviousWorkout}>
+          <ThemedText style={styles.copyButtonText}>Copy previous workout</ThemedText>
         </Pressable>
       </View>
 
@@ -543,7 +638,7 @@ export default function NewWorkoutScreen() {
                   </View>
                 )
               ) : card.sets.length === 0 ? (
-                <View style={styles.stepperRow}>
+                <View style={styles.stepperColumn}>
                   <View style={styles.stepperField}>
                     <Pressable
                       style={styles.stepperButton}
@@ -570,12 +665,30 @@ export default function NewWorkoutScreen() {
                       <ThemedText style={styles.stepperButtonText}>+</ThemedText>
                     </Pressable>
                   </View>
+                  <View style={styles.presetRow}>
+                    {[4, 6, 8, 10].map((value) => (
+                      <Pressable
+                        key={`reps-${value}`}
+                        style={styles.presetChip}
+                        onPress={() => handlePreset(card.id, 'reps', value)}
+                      >
+                        <ThemedText style={styles.presetText}>{value} reps</ThemedText>
+                      </Pressable>
+                    ))}
+                  </View>
                   <View style={[styles.stepperField, !requiresWeight ? styles.stepperDisabled : null]}>
                     <Pressable
                       style={styles.stepperButton}
                       onPress={() =>
                         requiresWeight
-                          ? updateCard(card.id, { weight: adjustNumber(card.weight, -5, 0) })
+                          ? updateCard(card.id, {
+                              weight: adjustNumber(
+                                card.weight,
+                                -(card.weightStep || 5),
+                                0,
+                                0,
+                              ),
+                            })
                           : undefined
                       }
                     >
@@ -594,13 +707,36 @@ export default function NewWorkoutScreen() {
                       style={styles.stepperButton}
                       onPress={() =>
                         requiresWeight
-                          ? updateCard(card.id, { weight: adjustNumber(card.weight, 5, 0) })
+                          ? updateCard(card.id, {
+                              weight: adjustNumber(
+                                card.weight,
+                                card.weightStep || 5,
+                                0,
+                                0,
+                              ),
+                            })
                           : undefined
                       }
                     >
                       <ThemedText style={styles.stepperButtonText}>+</ThemedText>
                     </Pressable>
                   </View>
+                  {requiresWeight ? (
+                    <View style={styles.presetRow}>
+                      {[5, 10, 25, 35, 45].map((value) => {
+                        const active = (card.weightStep || 5) === value;
+                        return (
+                          <Pressable
+                            key={`wt-${value}`}
+                            style={[styles.presetChip, active ? styles.presetChipActive : null]}
+                            onPress={() => updateCard(card.id, { weightStep: value })}
+                          >
+                            <ThemedText style={styles.presetText}>+{value}</ThemedText>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
                 </View>
               ) : (
                 <View style={styles.setsList}>
@@ -639,18 +775,18 @@ export default function NewWorkoutScreen() {
                         </Pressable>
                       </View>
                         <View style={[styles.stepperField, !requiresWeight ? styles.stepperDisabled : null]}>
-                          <Pressable
-                            style={styles.stepperButton}
-                            onPress={() =>
-                              requiresWeight
-                                ? updateSet(card.id, index, {
-                                    weight: adjustNumeric(set.weight, -5, 0),
-                                  })
-                                : undefined
-                            }
-                          >
-                            <ThemedText style={styles.stepperButtonText}>-</ThemedText>
-                          </Pressable>
+                        <Pressable
+                          style={styles.stepperButton}
+                          onPress={() =>
+                            requiresWeight
+                              ? updateSet(card.id, index, {
+                                  weight: adjustNumeric(set.weight, -(card.weightStep || 5), 0),
+                                })
+                              : undefined
+                          }
+                        >
+                          <ThemedText style={styles.stepperButtonText}>-</ThemedText>
+                        </Pressable>
                           <TextInput
                             style={styles.stepperInput}
                             value={formatSetValue(set.weight)}
@@ -664,14 +800,14 @@ export default function NewWorkoutScreen() {
                           />
                           <Pressable
                             style={styles.stepperButton}
-                            onPress={() =>
-                              requiresWeight
-                                ? updateSet(card.id, index, {
-                                    weight: adjustNumeric(set.weight, 5, 0),
-                                  })
-                                : undefined
-                            }
-                          >
+                          onPress={() =>
+                            requiresWeight
+                              ? updateSet(card.id, index, {
+                                  weight: adjustNumeric(set.weight, card.weightStep || 5, 0),
+                                })
+                              : undefined
+                          }
+                        >
                             <ThemedText style={styles.stepperButtonText}>+</ThemedText>
                           </Pressable>
                         </View>
@@ -683,6 +819,9 @@ export default function NewWorkoutScreen() {
                       </Pressable>
                     </View>
                   ))}
+                  <Pressable style={styles.repeatButton} onPress={() => handleRepeatLastSet(card.id)}>
+                    <ThemedText style={styles.repeatButtonText}>Repeat last set</ThemedText>
+                  </Pressable>
                 </View>
               )}
 
@@ -698,6 +837,10 @@ export default function NewWorkoutScreen() {
         </Pressable>
         {message ? <ThemedText style={styles.messageText}>{message}</ThemedText> : null}
       </GlassCard>
+
+      <Pressable style={styles.cancelButton} onPress={() => setShowCancelConfirm(true)}>
+        <ThemedText style={styles.cancelButtonText}>Cancel workout</ThemedText>
+      </Pressable>
 
       {isEditingTemplate ? (
         <PrimaryButton title="Save template changes" onPress={handleSaveTemplate} />
@@ -820,14 +963,29 @@ export default function NewWorkoutScreen() {
           setCustomExerciseModal(null);
         }}
       />
+      <ConfirmModal
+        visible={showCancelConfirm}
+        title="Cancel workout?"
+        message="This will discard the current workout draft."
+        confirmText="Cancel workout"
+        cancelText="Keep editing"
+        onCancel={() => setShowCancelConfirm(false)}
+        onConfirm={async () => {
+          setShowCancelConfirm(false);
+          await handleCancelWorkout();
+        }}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   topRow: {
-    alignItems: 'flex-end',
-    marginBottom: theme.spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.md,
   },
   backButton: {
     borderWidth: 1,
@@ -839,6 +997,19 @@ const styles = StyleSheet.create({
   },
   backButtonText: {
     color: theme.colors.mutedText,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  copyButton: {
+    borderWidth: 1,
+    borderColor: 'rgba(124, 255, 196, 0.4)',
+    borderRadius: 999,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
+    backgroundColor: 'rgba(10, 18, 34, 0.7)',
+  },
+  copyButtonText: {
+    color: theme.colors.accentTeal,
     fontSize: 12,
     fontFamily: 'Outfit-Medium',
   },
@@ -966,6 +1137,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: theme.spacing.sm,
   },
+  stepperColumn: {
+    flexDirection: 'column',
+    gap: theme.spacing.sm,
+  },
   setsList: {
     gap: theme.spacing.sm,
   },
@@ -1022,6 +1197,44 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit-Medium',
     fontSize: 12,
   },
+  presetRow: {
+    flexDirection: 'row',
+    gap: theme.spacing.xs,
+    flexWrap: 'wrap',
+    marginTop: theme.spacing.xs,
+  },
+  presetChip: {
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.radii.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 255, 196, 0.3)',
+    backgroundColor: 'rgba(12, 20, 38, 0.8)',
+  },
+  presetChipActive: {
+    borderColor: 'rgba(124, 255, 196, 0.7)',
+    backgroundColor: 'rgba(12, 26, 46, 0.9)',
+  },
+  presetText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  repeatButton: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    marginTop: theme.spacing.xs,
+    backgroundColor: 'rgba(10, 16, 36, 0.6)',
+  },
+  repeatButtonText: {
+    color: theme.colors.text,
+    fontFamily: 'Outfit-Medium',
+    fontSize: 12,
+  },
   addWorksetButton: {
     borderWidth: 1,
     borderStyle: 'dashed',
@@ -1056,6 +1269,18 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: {
     color: theme.colors.accentTeal,
+    fontFamily: 'Outfit-Medium',
+  },
+  cancelButton: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm,
+    paddingVertical: theme.spacing.sm,
+    alignItems: 'center',
+    backgroundColor: 'rgba(20, 22, 30, 0.6)',
+  },
+  cancelButtonText: {
+    color: theme.colors.text,
     fontFamily: 'Outfit-Medium',
   },
   mutedText: {
@@ -1476,6 +1701,8 @@ const VARIATION_BASE_BY_ID = new Map<string, string>(
   ),
 );
 const CUSTOM_EXERCISE_ITEM_VALUE = '__custom_exercise__';
+const DRAFT_KEY = 'AF_WORKOUT_DRAFT';
+const PENDING_KEY = 'AF_PENDING_WORKOUTS';
 
 function getBaseIdForVariation(exerciseId: string): string | undefined {
   return VARIATION_BASE_BY_ID.get(exerciseId);
@@ -1593,6 +1820,7 @@ type WorkoutCard = {
   durationMinutes: string;
   distance: string;
   sets: WorkoutCardSet[];
+  weightStep?: number;
 };
 
 function createEmptyCard(): WorkoutCard {
@@ -1606,6 +1834,7 @@ function createEmptyCard(): WorkoutCard {
     durationMinutes: '',
     distance: '',
     sets: [],
+    weightStep: 5,
   };
 }
 
@@ -1692,6 +1921,7 @@ function cardsFromWorksets(worksets: Workset[]): WorkoutCard[] {
         durationMinutes: '',
         distance: '',
         sets: [],
+        weightStep: 5,
       });
     }
     const card = map.get(key);

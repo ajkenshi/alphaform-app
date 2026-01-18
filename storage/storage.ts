@@ -32,6 +32,9 @@ export function getDefaultData(): AppData {
       dateFormat: 'pretty',
       weightPrecision: 1,
       measurementUnit: 'in',
+      highContrast: false,
+      textScale: 'normal',
+      language: 'en',
       reminders: {
         enabled: false,
         time: '18:00',
@@ -94,6 +97,9 @@ export function migrateData(data: any): AppData {
       ...defaults.settings.reminders,
       ...(parsed.settings?.reminders || {}),
     },
+    highContrast: !!parsed.settings?.highContrast,
+    textScale: parsed.settings?.textScale === 'large' ? 'large' : 'normal',
+    language: typeof parsed.settings?.language === 'string' ? parsed.settings.language : 'en',
   };
 
   const sanitized: AppData = {
@@ -118,11 +124,29 @@ export function createUser(
 ): { data: AppData; userId: string } {
   const id = generateId('user');
   const units = extras.units || data.settings.units || 'imperial';
+  const experienceLevel =
+    extras.experienceLevel === 'intermediate' || extras.experienceLevel === 'advanced'
+      ? extras.experienceLevel
+      : 'beginner';
+  const goalType =
+    extras.goalType && typeof extras.goalType === 'string'
+      ? extras.goalType
+      : extras.goalMode === 'gain'
+        ? 'muscle_gain'
+        : 'fat_loss';
   let startWeight = toNumberSafe(extras.startWeight, { min: 1, max: 2000 });
   let goalWeight = toNumberSafe(extras.goalWeight, { min: 1, max: 2000 });
   let waist = toNumberSafe(extras.waist, { min: 1, max: 200 });
   let neck = toNumberSafe(extras.neck, { min: 1, max: 200 });
   let hips = toNumberSafe(extras.hips, { min: 1, max: 200 });
+  const bodyFat = toNumberSafe(extras.bodyFat, { min: 2, max: 60 });
+  const schedules = Array.isArray(extras.schedules) ? extras.schedules : [];
+  const workoutTemplates = Array.isArray(extras.workoutTemplates) ? extras.workoutTemplates : [];
+  const workoutTemplateOrder = Array.isArray(extras.workoutTemplateOrder)
+    ? extras.workoutTemplateOrder
+    : [];
+  const hiddenTemplateIds = Array.isArray(extras.hiddenTemplateIds) ? extras.hiddenTemplateIds : [];
+  const customExercises = Array.isArray(extras.customExercises) ? extras.customExercises : [];
 
   if (units === 'metric') {
     if (typeof startWeight === 'number') startWeight = Number((startWeight / 0.45359237).toFixed(4));
@@ -147,15 +171,17 @@ export function createUser(
     gender: extras.gender || '',
     units,
     goalMode: extras.goalMode || 'lose',
-    goalType: extras.goalType || '',
-    bodyFat: typeof extras.bodyFat === 'number' ? extras.bodyFat : null,
+    goalType,
+    bodyFat: typeof bodyFat === 'number' ? bodyFat : null,
+    experienceLevel,
+    preferredPlanId: extras.preferredPlanId,
     logs: [],
     measurementLogs: [],
-    schedules: [],
-    workoutTemplates: [],
-    workoutTemplateOrder: [],
-    hiddenTemplateIds: [],
-    customExercises: [],
+    schedules,
+    workoutTemplates,
+    workoutTemplateOrder,
+    hiddenTemplateIds,
+    customExercises,
   };
 
   const nextUsers = { ...data.users, [id]: user };

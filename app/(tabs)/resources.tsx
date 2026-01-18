@@ -106,6 +106,28 @@ export default function ResourcesScreen() {
       </ThemedText>
 
       <View style={styles.resourcesShell}>
+        <GlassCard style={styles.premiumCard}>
+          <View style={styles.headerRow}>
+            <View style={styles.headerText}>
+              <ThemedText type="subtitle">Guided plans</ThemedText>
+              <ThemedText style={styles.mutedText}>
+                Premium perk: curated splits with schedules.
+              </ThemedText>
+            </View>
+            <Pill variant="neutral" style={styles.badgeSoft}>
+              <ThemedText style={styles.badgeText}>Premium</ThemedText>
+            </Pill>
+          </View>
+          <View style={styles.actionRow}>
+            <Pressable
+              style={styles.primaryAction}
+              onPress={() => router.push('/resources/plans' as const)}>
+              <Ionicons name="sparkles-outline" size={18} color={theme.colors.textOnAccent} />
+              <ThemedText style={styles.primaryActionText}>Open guided plans</ThemedText>
+            </Pressable>
+          </View>
+        </GlassCard>
+
         <GlassCard style={styles.libraryCard}>
           <View style={styles.headerRow}>
             <View style={styles.headerText}>
@@ -266,6 +288,9 @@ const styles = StyleSheet.create({
   resourcesShell: {
     gap: theme.spacing.lg,
     marginTop: theme.spacing.md,
+  },
+  premiumCard: {
+    gap: theme.spacing.md,
   },
   libraryCard: {
     gap: theme.spacing.md,
