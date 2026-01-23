@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { EXERCISE_LIBRARY } from '@/core/exerciseLibrary';
+import { getExerciseMedia, MEDIA_ENABLED } from '@/core/exerciseMedia';
 import type { CustomExercise } from '@/core/models';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
@@ -15,6 +16,7 @@ import { PickerSheet } from '@/ui/PickerSheet';
 import { ConfirmModal } from '@/ui/ConfirmModal';
 import { InfoModal } from '@/ui/InfoModal';
 import { CustomExerciseModal } from '@/ui/CustomExerciseModal';
+import { ExerciseMediaDrawer } from '@/ui/ExerciseMediaDrawer';
 
 type CustomExerciseModalState = {
   mode: 'create' | 'edit';
@@ -30,13 +32,18 @@ export default function ResourcesScreen() {
   const addCustomExercise = useAppStore((state) => state.addCustomExercise);
   const updateCustomExercise = useAppStore((state) => state.updateCustomExercise);
   const deleteCustomExercise = useAppStore((state) => state.deleteCustomExercise);
+  const toggleFavoriteExercise = useAppStore((state) => state.toggleFavoriteExercise);
   const user = useCurrentUser();
   const customExercises = useMemo(() => user?.customExercises ?? [], [user?.customExercises]);
+  const favoriteIds = useMemo(() => user?.favoriteExerciseIds ?? [], [user?.favoriteExerciseIds]);
 
   const [groupPickerOpen, setGroupPickerOpen] = useState(false);
   const [customModal, setCustomModal] = useState<CustomExerciseModalState | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<CustomExercise | null>(null);
   const [info, setInfo] = useState<{ title: string; message: string } | null>(null);
+  const [preview, setPreview] = useState<{ id: string; name: string; groupKey: string } | null>(
+    null,
+  );
 
   const groupKeys = useMemo(() => {
     const keys = Object.keys(EXERCISE_LIBRARY);
@@ -53,6 +60,14 @@ export default function ResourcesScreen() {
       })
       .filter((group) => group.items.length > 0);
   }, [customExercises, groupKeys]);
+
+  const favoriteCustoms = useMemo(
+    () =>
+      MEDIA_ENABLED
+        ? customExercises.filter((item) => favoriteIds.includes(item.id))
+        : [],
+    [customExercises, favoriteIds],
+  );
 
   const handleSubmit = async (name: string) => {
     if (!customModal) return;
@@ -106,28 +121,6 @@ export default function ResourcesScreen() {
       </ThemedText>
 
       <View style={styles.resourcesShell}>
-        <GlassCard style={styles.premiumCard}>
-          <View style={styles.headerRow}>
-            <View style={styles.headerText}>
-              <ThemedText type="subtitle">Guided plans</ThemedText>
-              <ThemedText style={styles.mutedText}>
-                Premium perk: curated splits with schedules.
-              </ThemedText>
-            </View>
-            <Pill variant="neutral" style={styles.badgeSoft}>
-              <ThemedText style={styles.badgeText}>Premium</ThemedText>
-            </Pill>
-          </View>
-          <View style={styles.actionRow}>
-            <Pressable
-              style={styles.primaryAction}
-              onPress={() => router.push('/resources/plans' as const)}>
-              <Ionicons name="sparkles-outline" size={18} color={theme.colors.textOnAccent} />
-              <ThemedText style={styles.primaryActionText}>Open guided plans</ThemedText>
-            </Pressable>
-          </View>
-        </GlassCard>
-
         <GlassCard style={styles.libraryCard}>
           <View style={styles.headerRow}>
             <View style={styles.headerText}>
@@ -143,6 +136,24 @@ export default function ResourcesScreen() {
             </Pill>
           </View>
 
+          {MEDIA_ENABLED && favoriteCustoms.length ? (
+            <View style={styles.favoriteRow}>
+              <ThemedText style={styles.mutedText}>Favorites</ThemedText>
+              <View style={styles.favoriteList}>
+                {favoriteCustoms.map((exercise) => (
+                  <Pressable
+                    key={exercise.id}
+                    style={styles.favoriteChip}
+                    onPress={() => setPreview(exercise)}
+                  >
+                    <Ionicons name="bookmark" size={14} color={theme.colors.accentTeal} />
+                    <ThemedText style={styles.favoriteText}>{exercise.name}</ThemedText>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
           <View style={styles.actionRow}>
             <Pressable style={styles.primaryAction} onPress={() => setGroupPickerOpen(true)}>
               <Ionicons name="add" size={18} color={theme.colors.textOnAccent} />
@@ -155,10 +166,21 @@ export default function ResourcesScreen() {
               <View key={group.groupKey} style={styles.groupSection}>
                 <ThemedText style={styles.groupLabel}>{group.label}</ThemedText>
                 {group.items.map((exercise) => (
-                  <View key={exercise.id} style={styles.exerciseRow}>
+                  <Pressable
+                    key={exercise.id}
+                    style={styles.exerciseRow}
+                    onPress={() => MEDIA_ENABLED && setPreview(exercise)}
+                  >
                     <View style={styles.exerciseInfo}>
                       <ThemedText style={styles.exerciseName}>{exercise.name}</ThemedText>
-                      <ThemedText style={styles.exerciseMeta}>Custom exercise</ThemedText>
+                      <View style={styles.exerciseMetaRow}>
+                        <ThemedText style={styles.exerciseMeta}>Custom exercise</ThemedText>
+                        {MEDIA_ENABLED && favoriteIds.includes(exercise.id) ? (
+                          <Pill variant="outline" style={styles.favoriteBadge}>
+                            <ThemedText style={styles.favoriteBadgeText}>Pinned</ThemedText>
+                          </Pill>
+                        ) : null}
+                      </View>
                     </View>
                     <View style={styles.exerciseActions}>
                       <Pressable
@@ -181,7 +203,7 @@ export default function ResourcesScreen() {
                         <Ionicons name="trash-outline" size={16} color={theme.colors.danger} />
                       </Pressable>
                     </View>
-                  </View>
+                  </Pressable>
                 ))}
               </View>
             ))
@@ -255,6 +277,24 @@ export default function ResourcesScreen() {
         message={info?.message ?? ''}
         onClose={() => setInfo(null)}
       />
+
+      {MEDIA_ENABLED ? (
+        <ExerciseMediaDrawer
+          visible={Boolean(preview)}
+          exerciseName={preview?.name ?? ''}
+          groupLabel={preview ? labelFromGroupKey(preview.groupKey) : undefined}
+          media={preview ? getExerciseMedia(preview.id) : null}
+          isFavorite={preview ? favoriteIds.includes(preview.id) : false}
+          onToggleFavorite={
+            preview && user
+              ? () => {
+                  void toggleFavoriteExercise(preview.id);
+                }
+              : undefined
+          }
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -288,9 +328,6 @@ const styles = StyleSheet.create({
   resourcesShell: {
     gap: theme.spacing.lg,
     marginTop: theme.spacing.md,
-  },
-  premiumCard: {
-    gap: theme.spacing.md,
   },
   libraryCard: {
     gap: theme.spacing.md,
@@ -331,6 +368,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'Outfit-SemiBold',
   },
+  favoriteRow: {
+    gap: theme.spacing.xs,
+  },
+  favoriteList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.xs,
+  },
+  favoriteChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    paddingVertical: theme.spacing.xs / 1.5,
+    paddingHorizontal: theme.spacing.sm,
+    borderRadius: 999,
+    backgroundColor: 'rgba(20, 27, 60, 0.75)',
+    borderWidth: 1,
+    borderColor: 'rgba(90,118,255,0.35)',
+  },
+  favoriteText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
   groupSection: {
     marginTop: theme.spacing.sm,
     gap: theme.spacing.sm,
@@ -363,9 +424,22 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     fontFamily: 'Outfit-Medium',
   },
+  exerciseMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
   exerciseMeta: {
     fontSize: 11,
     color: theme.colors.textSecondary,
+  },
+  favoriteBadge: {
+    borderColor: 'rgba(90,118,255,0.4)',
+  },
+  favoriteBadgeText: {
+    color: theme.colors.accentTeal,
+    fontSize: 11,
+    fontFamily: 'Outfit-Medium',
   },
   exerciseActions: {
     flexDirection: 'row',

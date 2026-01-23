@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, Share, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import type { Workset, WorkoutLog } from '@/core/models';
+import type { WorkoutLog } from '@/core/models';
 import { formatCardioDistance } from '@/core/cardio';
 import { formatDateDisplay } from '@/core/date';
 import { ThemedText } from '@/components/themed-text';
@@ -12,12 +12,22 @@ import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { RecapShareCard } from './RecapShareCard';
+import {
+  cleanupTempFiles,
+  generateRecapImageAsync,
+  saveImageToGalleryAsync,
+  shareImageAsync,
+} from './shareUtils';
 
 export default function WorkoutSummaryScreen() {
   const router = useRouter();
   const { date } = useLocalSearchParams<{ date?: string }>();
   const user = useCurrentUser();
   const settings = useAppStore((state) => state.data.settings);
+  const summaryRef = useRef<View | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const log: WorkoutLog | null = useMemo(() => {
     if (!user || !date) return null;
@@ -25,13 +35,38 @@ export default function WorkoutSummaryScreen() {
   }, [user, date]);
 
   const stats = useMemo(() => buildStats(log), [log]);
-  const worksets = log?.worksets ?? [];
   const formattedDate = date ? formatDateDisplay(date, settings) : '';
 
   const handleShare = async () => {
     if (!log) return;
     const message = buildShareText(log, stats, settings.units);
-    await Share.share({ message });
+    try {
+      setSharing(true);
+      const uri = await generateRecapImageAsync(summaryRef);
+      await shareImageAsync(uri);
+    } catch {
+      await Share.share({ message });
+      Alert.alert('Share recap', 'Shared as text because image sharing was unavailable.');
+    } finally {
+      setSharing(false);
+      // clean temp files
+      await cleanupTempFiles();
+    }
+  };
+
+  const handleSave = async () => {
+    if (!log) return;
+    try {
+      setSaving(true);
+      const uri = await generateRecapImageAsync(summaryRef);
+      await saveImageToGalleryAsync(uri);
+      Alert.alert('Saved', 'Recap image saved to your photos.');
+    } catch {
+      Alert.alert('Save failed', 'Please allow photo access in settings and try again.');
+    } finally {
+      setSaving(false);
+      await cleanupTempFiles();
+    }
   };
 
   const handleExportCsv = async () => {
@@ -57,76 +92,48 @@ export default function WorkoutSummaryScreen() {
   }
 
   return (
-    <Screen currentUserName={user?.name} onUserPress={() => router.push(user ? '/profile' : '/onboarding')} scroll>
-      <View style={styles.topRow}>
-        <Pressable style={styles.secondaryButton} onPress={() => router.replace('/(tabs)/workouts')}>
-          <ThemedText style={styles.secondaryButtonText}>Back to workouts</ThemedText>
-        </Pressable>
-        <Pill variant="neutral">
-          <ThemedText style={styles.badgeText}>{formattedDate}</ThemedText>
-        </Pill>
-      </View>
-
-      <ThemedText type="title">Session summary</ThemedText>
-      <ThemedText style={styles.mutedText}>{log.name || 'Untitled workout'}</ThemedText>
-
-      <View style={styles.actionsRow}>
-        <PrimaryButton title="Share recap" onPress={handleShare} style={styles.actionButton} />
-        <Pressable style={styles.secondaryButton} onPress={handleExportCsv}>
-          <ThemedText style={styles.secondaryButtonText}>Export CSV</ThemedText>
-        </Pressable>
-      </View>
-
-      <GlassCard>
-        <ThemedText type="subtitle">Highlights</ThemedText>
-        <View style={styles.statsRow}>
-          <Stat label="Exercises" value={stats.exercises} />
-          <Stat label="Sets" value={stats.sets} />
-          <Stat label="Volume" value={stats.volumeLabel} />
-          <Stat label="Cardio" value={stats.cardioLabel} />
+    <Screen
+      currentUserName={user?.name}
+      onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
+      scroll
+      showHeader={false}
+    >
+      <View ref={summaryRef} collapsable={false}>
+        <View style={styles.topRow}>
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => router.replace('/(tabs)/workouts')}>
+            <ThemedText style={styles.secondaryButtonText}>Back to workouts</ThemedText>
+          </Pressable>
+          <Pill variant="neutral">
+            <ThemedText style={styles.badgeText}>{formattedDate}</ThemedText>
+          </Pill>
         </View>
 
-        <View style={styles.sectionHeader}>
-          <ThemedText type="defaultSemiBold">Workout detail</ThemedText>
-          <ThemedText style={styles.mutedText}>{worksets.length} entries</ThemedText>
-        </View>
+        <RecapShareCard log={log} stats={stats} units={settings.units} />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll}>
-          <View style={styles.groups}>
-            {groupWorksets(worksets, settings.units).map((group) => (
-              <View key={group.key} style={styles.groupCard}>
-                <View style={styles.groupHeader}>
-                  <ThemedText type="defaultSemiBold" style={styles.groupTitle}>
-                    {group.label}
-                  </ThemedText>
-                  <Pill variant="neutral">
-                    <ThemedText style={styles.badgeText}>{group.items.length} sets</ThemedText>
-                  </Pill>
-                </View>
-                {group.items.map((item, idx) => (
-                  <View key={`${item.exercise}-${idx}`} style={styles.setRow}>
-                    <View style={styles.setInfo}>
-                      <ThemedText style={styles.exerciseText}>{item.exercise}</ThemedText>
-                      <ThemedText style={styles.mutedText}>{item.detail}</ThemedText>
-                    </View>
-                    <ThemedText style={styles.setMeta}>{item.meta}</ThemedText>
-                  </View>
-                ))}
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      </GlassCard>
+        <View style={styles.actionsRow}>
+          <PrimaryButton
+            title={sharing ? 'Preparing…' : 'Share Recap'}
+            onPress={handleShare}
+            style={styles.actionButton}
+            disabled={sharing || saving}
+          />
+          <Pressable style={styles.secondaryButton} onPress={handleExportCsv}>
+            <ThemedText style={styles.secondaryButtonText}>Export CSV</ThemedText>
+          </Pressable>
+        </View>
+        <Pressable
+          style={[styles.secondaryButton, styles.saveButton]}
+          disabled={saving || sharing}
+          onPress={handleSave}>
+          <ThemedText style={styles.secondaryButtonText}>
+            {saving ? 'Saving…' : 'Save image'}
+          </ThemedText>
+        </Pressable>
+
+      </View>
     </Screen>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string | number }) {
-  return (
-    <View style={styles.stat}>
-      <ThemedText style={styles.mutedText}>{label}</ThemedText>
-      <ThemedText type="defaultSemiBold">{value}</ThemedText>
-    </View>
   );
 }
 
@@ -154,31 +161,6 @@ function buildStats(log: WorkoutLog | null) {
     volumeLabel: volume > 0 ? `${Math.round(volume)} total` : '-',
     cardioLabel: cardioMinutes > 0 ? `${Math.round(cardioMinutes)} min` : '-',
   };
-}
-
-function groupWorksets(worksets: Workset[], units: 'imperial' | 'metric') {
-  const byGroup = new Map<
-    string,
-    { key: string; label: string; items: { exercise: string; detail: string; meta: string }[] }
-  >();
-  worksets.forEach((ws) => {
-    const label = ws.group ? ws.group.charAt(0).toUpperCase() + ws.group.slice(1) : 'Other';
-    if (!byGroup.has(label)) byGroup.set(label, { key: label, label, items: [] });
-    const detail =
-      ws.type === 'cardio'
-        ? formatCardioDistance(ws.distance ?? 0, ws.exerciseId, units)
-        : `${ws.repsPerSet || ws.reps} reps`;
-    const meta =
-      ws.type === 'cardio'
-        ? `${ws.durationMinutes || 0} min`
-        : `${ws.sets || 1} x ${(ws.weight || 0).toFixed(1)}${ws.loadType ? ` ${ws.loadType}` : ''}`;
-    byGroup.get(label)?.items.push({
-      exercise: ws.exercise || 'Exercise',
-      detail,
-      meta,
-    });
-  });
-  return Array.from(byGroup.values());
 }
 
 function buildShareText(
@@ -273,6 +255,9 @@ const styles = StyleSheet.create({
   actionButton: {
     flex: 1,
     minWidth: 180,
+  },
+  saveButton: {
+    alignSelf: 'flex-start',
   },
   statsRow: {
     flexDirection: 'row',

@@ -84,6 +84,7 @@ export default function RootLayout() {
               <Stack.Screen name="workout/history" options={{ headerShown: false, animation: 'none' }} />
               <Stack.Screen name="workout/templates" options={{ headerShown: false, animation: 'none' }} />
               <Stack.Screen name="workout/[date]" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="workout/summary" options={{ headerShown: false, animation: 'none' }} />
               <Stack.Screen name="settings/backup" options={{ title: 'Backup' }} />
               <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
               <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />

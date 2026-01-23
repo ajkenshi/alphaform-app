@@ -16,6 +16,8 @@ type ScreenProps = {
   onUserPress?: () => void;
   onNewPress?: () => void;
   floatingFooter?: ReactNode;
+  showHeader?: boolean;
+  showMenu?: boolean;
 };
 
 const FLOATING_TAB_HEIGHT = 72;
@@ -27,15 +29,20 @@ export function Screen({
   onUserPress,
   onNewPress,
   floatingFooter,
+  showHeader = true,
+  showMenu = true,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
-  const settings = useAppStore((state) => state.data.settings);
+  const hasUser = useAppStore(
+    (state) => Boolean(state.data.currentUserId || Object.keys(state.data.users || {}).length),
+  );
   const [menuOpen, setMenuOpen] = useState(false);
   const isFocused = useIsFocused();
   const contentOpacity = useRef(new Animated.Value(0)).current;
   const contentTranslate = useRef(new Animated.Value(6)).current;
   const paddingBottom = insets.bottom + theme.spacing.xl + FLOATING_TAB_HEIGHT;
   const paddingTop = insets.top + theme.spacing.md;
+  const allowMenu = showMenu && hasUser;
 
   useEffect(() => {
     if (isFocused) {
@@ -64,12 +71,14 @@ export function Screen({
         { opacity: contentOpacity, transform: [{ translateY: contentTranslate }] },
       ]}
     >
-      <TopHeader
-        currentUserName={currentUserName}
-        onUserPress={onUserPress}
-        onNewPress={onNewPress}
-        onMenuPress={() => setMenuOpen(true)}
-      />
+      {showHeader ? (
+        <TopHeader
+          currentUserName={currentUserName}
+          onUserPress={onUserPress}
+          onNewPress={onNewPress}
+          onMenuPress={allowMenu ? () => setMenuOpen(true) : undefined}
+        />
+      ) : null}
       {children}
     </Animated.View>
   );
@@ -85,7 +94,7 @@ export function Screen({
           <View style={[styles.scrollContent, styles.noScroll]}>{content}</View>
         )}
         {floatingFooter}
-        <SideMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
+        {allowMenu ? <SideMenu visible={menuOpen} onClose={() => setMenuOpen(false)} /> : null}
       </View>
     </GradientBackground>
   );

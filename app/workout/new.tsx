@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
 
 import {
   EXERCISE_LIBRARY,
   getBodyweightLoadFactor,
   getExerciseNameForUser,
 } from '@/core/exerciseLibrary';
+import { getExerciseMedia, MEDIA_ENABLED } from '@/core/exerciseMedia';
 import type { CustomExercise, StrengthLoadType, User, WorkoutTemplate, Workset } from '@/core/models';
 import { normalizeWorkoutLog, normalizeWorkset } from '@/core/validation';
 import { todayISO } from '@/core/date';
@@ -24,6 +26,7 @@ import { PickerSheet } from '@/ui/PickerSheet';
 import { CustomExerciseModal } from '@/ui/CustomExerciseModal';
 import { getAllWorkoutTemplates } from '@/core/workoutTemplates';
 import { ConfirmModal } from '@/ui/ConfirmModal';
+import { ExerciseMediaDrawer } from '@/ui/ExerciseMediaDrawer';
 
 export default function NewWorkoutScreen() {
   const router = useRouter();
@@ -38,9 +41,11 @@ export default function NewWorkoutScreen() {
   const addWorkoutLog = useAppStore((state) => state.addWorkoutLog);
   const updateCurrentUser = useAppStore((state) => state.updateCurrentUser);
   const addCustomExercise = useAppStore((state) => state.addCustomExercise);
+  const toggleFavoriteExercise = useAppStore((state) => state.toggleFavoriteExercise);
   const settings = useAppStore((state) => state.data.settings);
   const user = useCurrentUser();
   const customExercises = user?.customExercises ?? [];
+  const favoriteExerciseIds = MEDIA_ENABLED ? user?.favoriteExerciseIds ?? [] : [];
 
   const [date, setDate] = useState(todayISO);
   const [name, setName] = useState('');
@@ -56,6 +61,11 @@ export default function NewWorkoutScreen() {
   const isEditingTemplate = Boolean(editTemplateId);
   const [isRestoringDraft, setIsRestoringDraft] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [mediaPreview, setMediaPreview] = useState<{
+    id: string;
+    name: string;
+    groupKey: string | null;
+  } | null>(null);
 
   useEffect(() => {
     if (params?.editTemplateId) {
@@ -223,6 +233,16 @@ export default function NewWorkoutScreen() {
     );
   };
 
+  const handleOpenMedia = (card: WorkoutCard) => {
+    if (!MEDIA_ENABLED || !card.exerciseId) return;
+    const label = getExerciseNameForUser(card.exerciseId, customExercises) ?? card.exerciseId;
+    setMediaPreview({
+      id: card.exerciseId,
+      name: label,
+      groupKey: card.groupKey ?? null,
+    });
+  };
+
   const updateCard = (cardId: string, patch: Partial<WorkoutCard>) => {
     setCards((prev) => prev.map((card) => (card.id === cardId ? { ...card, ...patch } : card)));
   };
@@ -273,7 +293,7 @@ export default function NewWorkoutScreen() {
       await addWorkoutLog(normalized);
       await AsyncStorage.removeItem(DRAFT_KEY);
       router.replace({ pathname: '/workout/summary', params: { date: normalized.date } });
-    } catch (error) {
+    } catch {
       try {
         const raw = (await AsyncStorage.getItem(PENDING_KEY)) || '[]';
         const queued = JSON.parse(raw);
@@ -410,7 +430,11 @@ export default function NewWorkoutScreen() {
 
         {cards.map((card) => {
           const exerciseOptions = card.groupKey
-            ? getExercisePickerItems(card.groupKey, customExercises)
+            ? getExercisePickerItems(
+                card.groupKey,
+                customExercises,
+                MEDIA_ENABLED ? favoriteExerciseIds : [],
+              )
             : [];
           const selectedExerciseValue = getBaseIdForVariation(card.exerciseId) ?? card.exerciseId;
           const isBodyweight = isBodyweightExercise(card.exerciseId);
@@ -470,6 +494,42 @@ export default function NewWorkoutScreen() {
                   <ThemedText style={styles.removeButtonText}>X</ThemedText>
                 </Pressable>
               </View>
+              {MEDIA_ENABLED ? (
+                <View style={styles.mediaRow}>
+                  <Pressable
+                    style={[styles.mediaButton, !card.exerciseId ? styles.mediaButtonDisabled : null]}
+                    onPress={() => handleOpenMedia(card)}
+                    disabled={!card.exerciseId}
+                  >
+                    <Ionicons name="play-circle" size={16} color={theme.colors.accentTeal} />
+                    <ThemedText style={styles.mediaButtonText}>
+                      {card.exerciseId ? 'Media & tips' : 'Select an exercise'}
+                    </ThemedText>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.pinButton,
+                      card.exerciseId && favoriteExerciseIds.includes(card.exerciseId)
+                        ? styles.pinButtonActive
+                        : null,
+                      !card.exerciseId ? styles.mediaButtonDisabled : null,
+                    ]}
+                    onPress={() => card.exerciseId && toggleFavoriteExercise(card.exerciseId)}
+                    disabled={!card.exerciseId}
+                  >
+                    <Ionicons
+                      name={
+                        card.exerciseId && favoriteExerciseIds.includes(card.exerciseId)
+                          ? 'bookmark'
+                          : 'bookmark-outline'
+                      }
+                      size={16}
+                      color={theme.colors.accentTeal}
+                    />
+                    <ThemedText style={styles.mediaButtonText}>Pin</ThemedText>
+                  </Pressable>
+                </View>
+              ) : null}
               {card.type === 'strength' && isBodyweight ? (
                 <Pressable
                   style={styles.loadTypeRow}
@@ -963,6 +1023,23 @@ export default function NewWorkoutScreen() {
           setCustomExerciseModal(null);
         }}
       />
+      {MEDIA_ENABLED ? (
+        <ExerciseMediaDrawer
+          visible={Boolean(mediaPreview)}
+          exerciseName={mediaPreview?.name ?? ''}
+          groupLabel={mediaPreview?.groupKey ? labelFromGroupKey(mediaPreview.groupKey) : undefined}
+          media={mediaPreview ? getExerciseMedia(mediaPreview.id) : null}
+          isFavorite={mediaPreview ? favoriteExerciseIds.includes(mediaPreview.id) : false}
+          onToggleFavorite={
+            mediaPreview
+              ? () => {
+                  toggleFavoriteExercise(mediaPreview.id);
+                }
+              : undefined
+          }
+          onClose={() => setMediaPreview(null)}
+        />
+      ) : null}
       <ConfirmModal
         visible={showCancelConfirm}
         title="Cancel workout?"
@@ -1119,6 +1196,46 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     fontSize: 12,
     fontFamily: 'Outfit-Medium',
+  },
+  mediaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.xs,
+  },
+  mediaButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(90,118,255,0.35)',
+    backgroundColor: 'rgba(20,27,60,0.7)',
+  },
+  mediaButtonDisabled: {
+    opacity: 0.5,
+  },
+  mediaButtonText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  pinButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs + 2,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(90,118,255,0.25)',
+    backgroundColor: 'rgba(14,18,40,0.8)',
+  },
+  pinButtonActive: {
+    borderColor: theme.colors.accentTeal,
+    backgroundColor: 'rgba(34,160,160,0.12)',
   },
   removeButton: {
     width: 28,
@@ -1711,6 +1828,7 @@ function getBaseIdForVariation(exerciseId: string): string | undefined {
 function getExercisePickerItems(
   groupKey: string,
   customExercises: CustomExercise[],
+  favoriteExerciseIds: string[] = [],
 ): { label: string; value: string }[] {
   const exercises = EXERCISE_LIBRARY[groupKey] || [];
   const libraryItems = exercises
@@ -1730,7 +1848,13 @@ function getExercisePickerItems(
     variationItems.length > 0
       ? [...variationItems, ...customItems, ...libraryItems]
       : [...customItems, ...libraryItems];
-  return [...combined, { label: '+ Add custom exercise...', value: CUSTOM_EXERCISE_ITEM_VALUE }];
+  const favoriteSet = new Set(favoriteExerciseIds);
+  const favoriteItems = combined.filter((item) => favoriteSet.has(item.value));
+  const rest = combined.filter((item) => !favoriteSet.has(item.value));
+  const withBadges = [...favoriteItems, ...rest].map((item) =>
+    favoriteSet.has(item.value) ? { ...item, label: `★ ${item.label}` } : item,
+  );
+  return [...withBadges, { label: '+ Add custom exercise...', value: CUSTOM_EXERCISE_ITEM_VALUE }];
 }
 
 function cardExerciseVariationValue(cards: WorkoutCard[], cardId: string): string | undefined {

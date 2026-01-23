@@ -35,6 +35,12 @@ export function getDefaultData(): AppData {
       highContrast: false,
       textScale: 'normal',
       language: 'en',
+      streakRemindersEnabled: true,
+      weeklySummaryEnabled: true,
+      weeklySummaryDay: 0,
+      weeklySummaryTime: '18:00',
+      emailNotificationsEnabled: false,
+      calendarExportsEnabled: false,
       reminders: {
         enabled: false,
         time: '18:00',
@@ -97,6 +103,18 @@ export function migrateData(data: any): AppData {
       ...defaults.settings.reminders,
       ...(parsed.settings?.reminders || {}),
     },
+    streakRemindersEnabled: parsed.settings?.streakRemindersEnabled ?? defaults.settings.streakRemindersEnabled,
+    weeklySummaryEnabled: parsed.settings?.weeklySummaryEnabled ?? defaults.settings.weeklySummaryEnabled,
+    weeklySummaryDay: typeof parsed.settings?.weeklySummaryDay === 'number'
+      ? parsed.settings.weeklySummaryDay
+      : defaults.settings.weeklySummaryDay,
+    weeklySummaryTime: typeof parsed.settings?.weeklySummaryTime === 'string'
+      ? parsed.settings.weeklySummaryTime
+      : defaults.settings.weeklySummaryTime,
+    emailNotificationsEnabled:
+      parsed.settings?.emailNotificationsEnabled ?? defaults.settings.emailNotificationsEnabled,
+    calendarExportsEnabled:
+      parsed.settings?.calendarExportsEnabled ?? defaults.settings.calendarExportsEnabled,
     highContrast: !!parsed.settings?.highContrast,
     textScale: parsed.settings?.textScale === 'large' ? 'large' : 'normal',
     language: typeof parsed.settings?.language === 'string' ? parsed.settings.language : 'en',
@@ -147,6 +165,9 @@ export function createUser(
     : [];
   const hiddenTemplateIds = Array.isArray(extras.hiddenTemplateIds) ? extras.hiddenTemplateIds : [];
   const customExercises = Array.isArray(extras.customExercises) ? extras.customExercises : [];
+  const favoriteExerciseIds = Array.isArray(extras.favoriteExerciseIds)
+    ? Array.from(new Set(extras.favoriteExerciseIds.filter((id) => typeof id === 'string')))
+    : [];
 
   if (units === 'metric') {
     if (typeof startWeight === 'number') startWeight = Number((startWeight / 0.45359237).toFixed(4));
@@ -182,6 +203,7 @@ export function createUser(
     workoutTemplateOrder,
     hiddenTemplateIds,
     customExercises,
+    favoriteExerciseIds,
   };
 
   const nextUsers = { ...data.users, [id]: user };
@@ -333,6 +355,15 @@ function sanitizeUsers(input: any): Record<string, User> {
         ? raw.hiddenTemplateIds.filter((id: string) => typeof id === 'string')
         : [],
       customExercises: sanitizeCustomExercises(raw.customExercises),
+      favoriteExerciseIds: Array.isArray(raw.favoriteExerciseIds)
+        ? Array.from(
+            new Set(
+              raw.favoriteExerciseIds.filter(
+                (id: unknown): id is string => typeof id === 'string' && !!id,
+              ),
+            ),
+          )
+        : [],
     };
     users[user.id] = user;
   });

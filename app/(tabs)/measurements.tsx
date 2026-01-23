@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Modal, Pressable, Share, StyleSheet, View } from 'react-native';
+import { Picker } from '@react-native-picker/picker';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -11,6 +12,7 @@ import { GlassCard } from '@/ui/GlassCard';
 import { IconSegmentedControl } from '@/ui/IconSegmentedControl';
 import { Pill } from '@/ui/Pill';
 import { ConfirmModal } from '@/ui/ConfirmModal';
+import { InfoModal } from '@/ui/InfoModal';
 import { formatDateDisplay } from '@/core/date';
 import type { AppSettings } from '@/core/models';
 
@@ -30,6 +32,21 @@ export default function MeasurementsScreen() {
   });
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [confirmSchedule, setConfirmSchedule] = useState<{ id: string; name: string } | null>(null);
+  const [notifyInfo, setNotifyInfo] = useState<{ title: string; message: string } | null>(null);
+  const [notifySchedule, setNotifySchedule] = useState<{
+    entry: CalendarEntry;
+    time: string;
+  } | null>(null);
+  const [notifyHour, setNotifyHour] = useState<number>(18);
+  const [notifyMinute, setNotifyMinute] = useState<number>(0);
+  const [notifyPeriod, setNotifyPeriod] = useState<'AM' | 'PM'>('PM');
+  useEffect(() => {
+    if (!notifySchedule) return;
+    const parsed = parseTime(notifySchedule.time || '18:00');
+    setNotifyHour(parsed.hour12);
+    setNotifyMinute(parsed.minute);
+    setNotifyPeriod(parsed.period);
+  }, [notifySchedule]);
 
   const monthLabel = formatMonthLabel(viewDate);
   const calendarDays = buildCalendarGrid(viewDate);
@@ -181,6 +198,24 @@ export default function MeasurementsScreen() {
             ) : entry.kind === 'log' ? (
               <ThemedText style={styles.detailCta}>Tap to view session</ThemedText>
             ) : null}
+            {entry.kind === 'schedule' ? (
+              <View style={styles.actionRow}>
+                <Pressable
+                  style={styles.actionChip}
+                  onPress={() =>
+                    setNotifySchedule({ entry, time: '18:00' })
+                  }>
+                  <Ionicons name="notifications-outline" size={14} color={theme.colors.text} />
+                  <ThemedText style={styles.actionChipText}>Send notification</ThemedText>
+                </Pressable>
+                <Pressable
+                  style={styles.actionChip}
+                  onPress={() => handleCalendarExport(entry, setNotifyInfo)}>
+                  <Ionicons name="calendar-outline" size={14} color={theme.colors.text} />
+                  <ThemedText style={styles.actionChipText}>Add to calendar</ThemedText>
+                </Pressable>
+              </View>
+            ) : null}
           </Pressable>
         ))
       )}
@@ -257,6 +292,69 @@ export default function MeasurementsScreen() {
           setConfirmSchedule(null);
         }}
       />
+      <InfoModal
+        visible={Boolean(notifyInfo)}
+        title={notifyInfo?.title ?? ''}
+        message={notifyInfo?.message ?? ''}
+        onClose={() => setNotifyInfo(null)}
+      />
+      <Modal transparent visible={Boolean(notifySchedule)} animationType="fade">
+        <Pressable style={styles.modalOverlay} onPress={() => setNotifySchedule(null)}>
+          <View style={styles.modalCard}>
+            <ThemedText type="subtitle">Schedule reminder</ThemedText>
+            <ThemedText style={styles.mutedText}>
+              Pick a time to be notified about this workout.
+            </ThemedText>
+            <View style={styles.pickerRow}>
+              <Picker
+                selectedValue={notifyHour}
+                style={styles.picker}
+                onValueChange={(value) => setNotifyHour(Number(value))}
+              >
+                {Array.from({ length: 12 }).map((_, idx) => {
+                  const hour = idx + 1;
+                  return (
+                    <Picker.Item key={hour} label={String(hour).padStart(2, '0')} value={hour} />
+                  );
+                })}
+              </Picker>
+              <ThemedText style={styles.pickerSeparator}>:</ThemedText>
+              <Picker
+                selectedValue={notifyMinute}
+                style={styles.picker}
+                onValueChange={(value) => setNotifyMinute(Number(value))}
+              >
+                {Array.from({ length: 60 }).map((_, idx) => (
+                  <Picker.Item key={idx} label={String(idx).padStart(2, '0')} value={idx} />
+                ))}
+              </Picker>
+              <Picker
+                selectedValue={notifyPeriod}
+                style={styles.pickerPeriod}
+                onValueChange={(value) => setNotifyPeriod(value)}
+              >
+                <Picker.Item label="AM" value="AM" />
+                <Picker.Item label="PM" value="PM" />
+              </Picker>
+            </View>
+            <View style={styles.modalActions}>
+              <Pressable style={styles.secondaryButton} onPress={() => setNotifySchedule(null)}>
+                <ThemedText style={styles.secondaryButtonText}>Cancel</ThemedText>
+              </Pressable>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => {
+                  if (!notifySchedule) return;
+                  const time = formatTime24(notifyHour, notifyMinute, notifyPeriod);
+                  scheduleWorkoutNotification(notifySchedule.entry, time, setNotifyInfo);
+                  setNotifySchedule(null);
+                }}>
+                <ThemedText style={styles.secondaryButtonText}>Confirm</ThemedText>
+              </Pressable>
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
@@ -408,6 +506,92 @@ const styles = StyleSheet.create({
     color: theme.colors.accentTeal,
     fontSize: 12,
     fontFamily: 'Outfit-Medium',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.xs,
+  },
+  actionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    backgroundColor: 'rgba(12, 18, 38, 0.7)',
+  },
+  actionChipText: {
+    color: theme.colors.text,
+    fontFamily: 'Outfit-Medium',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: theme.spacing.lg,
+  },
+  modalCard: {
+    width: '100%',
+    gap: theme.spacing.sm,
+    borderRadius: theme.radii.md,
+    padding: theme.spacing.lg,
+    backgroundColor: '#0B1026',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  timeInput: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.sm,
+    color: theme.colors.text,
+    backgroundColor: 'rgba(12, 18, 38, 0.8)',
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.xs,
+  },
+  picker: {
+    flex: 1,
+    color: theme.colors.text,
+    backgroundColor: 'rgba(12, 18, 38, 0.8)',
+  },
+  pickerPeriod: {
+    width: 90,
+    color: theme.colors.text,
+    backgroundColor: 'rgba(12, 18, 38, 0.8)',
+  },
+  pickerSeparator: {
+    color: theme.colors.text,
+    fontSize: 18,
+    paddingHorizontal: 4,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: theme.spacing.sm,
+  },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 999,
+    paddingVertical: theme.spacing.xs + 4,
+    paddingHorizontal: theme.spacing.lg,
+    backgroundColor: 'rgba(12, 18, 40, 0.7)',
+    minWidth: 90,
+    alignItems: 'center',
+  },
+  secondaryButtonText: {
+    fontSize: 13,
+    fontFamily: 'Outfit-Medium',
+    color: theme.colors.text,
   },
   scheduleRow: {
     flexDirection: 'row',
@@ -652,6 +836,64 @@ function formatWeight(value: number, settings: AppSettings): string {
   return `${value.toFixed(precision)} lbs`;
 }
 
+async function handleCalendarExport(
+  entry: CalendarEntry,
+  setNotifyInfo: (value: { title: string; message: string }) => void,
+) {
+  try {
+    const ics = buildIcs(entry);
+    await Share.share({
+      message: ics,
+      title: `${entry.title} - AlphaForm`,
+    });
+  } catch {
+    setNotifyInfo({
+      title: 'Unable to export',
+      message: 'We could not open the share sheet. Please try again.',
+    });
+  }
+}
+
+async function scheduleWorkoutNotification(
+  entry: CalendarEntry,
+  time: string,
+  setNotifyInfo: (value: { title: string; message: string }) => void,
+) {
+  try {
+    setNotifyInfo({
+      title: 'Development build required',
+      message:
+        'Notifications are not supported in Expo Go. Use a dev build to test reminders.',
+    });
+  } catch {
+    setNotifyInfo({
+      title: 'Unable to schedule',
+      message: 'We could not schedule the reminder. Please try again.',
+    });
+  }
+}
+
+function buildIcs(entry: CalendarEntry): string {
+  const date = entry.date?.replace(/-/g, '');
+  const uid = `alphaform-${entry.date}-${entry.title}`.replace(/\s+/g, '-');
+  const dtStart = `${date}T180000`;
+  const dtEnd = `${date}T193000`;
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//AlphaForm//Schedule//EN',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${date}T120000Z`,
+    `DTSTART:${dtStart}`,
+    `DTEND:${dtEnd}`,
+    `SUMMARY:${entry.title}`,
+    entry.subtitle ? `DESCRIPTION:${entry.subtitle}` : 'DESCRIPTION:AlphaForm training',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\n');
+}
+
 function buildHistoryEntries(
   entries: Map<string, CalendarEntry[]>,
   mode: 'workouts' | 'measurements' | 'weight',
@@ -678,6 +920,20 @@ function getDatesForWeekday(year: number, monthIndex: number, weekday: number): 
     day += 7;
   }
   return dates;
+}
+
+function parseTime(value: string): { hour12: number; minute: number; period: 'AM' | 'PM' } {
+  const [hRaw, mRaw] = value.split(':').map(Number);
+  const hour24 = Number.isFinite(hRaw) ? hRaw : 18;
+  const minute = Number.isFinite(mRaw) ? mRaw : 0;
+  const period: 'AM' | 'PM' = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return { hour12, minute: Math.max(0, Math.min(59, minute)), period };
+}
+
+function formatTime24(hour: number, minute: number, period: 'AM' | 'PM'): string {
+  const h24 = period === 'PM' ? ((hour % 12) + 12) : (hour % 12 === 12 ? 0 : hour % 12);
+  return `${String(h24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
 

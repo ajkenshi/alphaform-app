@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { ThemedText } from '@/components/themed-text';
@@ -13,13 +13,32 @@ import { PrimaryButton } from '@/ui/PrimaryButton';
 import { InfoModal } from '@/ui/InfoModal';
 import { PLAN_OPTIONS, WEEKDAY_LABELS, buildPlanApplication } from '@/core/guidedPlans';
 import { getAllWorkoutTemplates } from '@/core/workoutTemplates';
+import { GlassTabBar, ORDER } from '@/ui/GlassTabBar';
 
 export default function GuidedPlansScreen() {
   const router = useRouter();
+  const pathname = usePathname();
   const user = useCurrentUser();
   const updateCurrentUser = useAppStore((state) => state.updateCurrentUser);
   const [selectedPlanId, setSelectedPlanId] = useState<string>(PLAN_OPTIONS[0].id);
   const [info, setInfo] = useState<{ title: string; message: string } | null>(null);
+  const tabState = useMemo(() => {
+    const routes = ORDER.map((name) => ({ key: name, name }));
+    const activeName =
+      pathname?.includes('/workouts') ? 'workouts' :
+      pathname?.includes('/measurements') ? 'measurements' :
+      pathname?.includes('/progress') ? 'progress' :
+      pathname?.includes('/strength') ? 'strength' :
+      'dashboard';
+    const index = Math.max(0, ORDER.findIndex((name) => name === activeName));
+    return { index: index >= 0 ? index : 0, routes };
+  }, [pathname]);
+  const tabNav = useMemo(() => {
+    return {
+      navigate: (name: string) => router.push(`/(tabs)/${name}` as const),
+      emit: () => ({ defaultPrevented: false }),
+    };
+  }, [router]);
 
   const selectedPlan = useMemo(
     () => PLAN_OPTIONS.find((plan) => plan.id === selectedPlanId) ?? PLAN_OPTIONS[0],
@@ -56,6 +75,8 @@ export default function GuidedPlansScreen() {
       currentUserName={user?.name}
       onUserPress={() => router.push(user ? '/profile' : '/onboarding')}
       scroll
+      showHeader={false}
+      floatingFooter={<GlassTabBar state={tabState as any} descriptors={{} as any} navigation={tabNav as any} />}
     >
       <ThemedText type="title">Guided plans</ThemedText>
       <ThemedText style={styles.mutedText}>
@@ -135,6 +156,14 @@ export default function GuidedPlansScreen() {
     </Screen>
   );
 }
+
+const NAV_ITEMS = [
+  { label: 'Workouts', icon: 'barbell', route: '/(tabs)/workouts' },
+  { label: 'Calendar', icon: 'calendar-outline', route: '/(tabs)/measurements' },
+  { label: 'Dashboard', icon: 'home-outline', route: '/(tabs)/dashboard' },
+  { label: 'Progress', icon: 'stats-chart-outline', route: '/(tabs)/progress' },
+  { label: 'Strength', icon: 'fitness-outline', route: '/(tabs)/strength' },
+];
 
 const styles = StyleSheet.create({
   mutedText: {

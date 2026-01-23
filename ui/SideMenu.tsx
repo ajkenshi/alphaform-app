@@ -28,8 +28,7 @@ type MenuRoute =
   | '/(tabs)/support'
   | '/(tabs)/settings'
   | '/(tabs)/about'
-  | '/resources'
-  | '/resources/plans';
+  | '/resources';
 
 type MenuItem = {
   label: string;
@@ -48,7 +47,6 @@ const XP_ITEMS: MenuItem[] = [
 
 const RESOURCE_ITEMS: MenuItem[] = [
   { label: 'Exercise Library', icon: 'book-outline', route: '/resources' },
-  { label: 'Guided plans (Premium)', icon: 'sparkles-outline', route: '/resources/plans' },
 ];
 
 const MORE_ITEMS: MenuItem[] = [

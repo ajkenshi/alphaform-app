@@ -3,7 +3,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import type { Workset } from '@/core/models';
+import type { Units, Workset, WorksetCardio } from '@/core/models';
+import { getExerciseNameForUser } from '@/core/exerciseLibrary';
+import { getExerciseMedia, MEDIA_ENABLED } from '@/core/exerciseMedia';
 import { ThemedText } from '@/components/themed-text';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { formatDateDisplay } from '@/core/date';
@@ -12,6 +14,7 @@ import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { ConfirmModal } from '@/ui/ConfirmModal';
+import { ExerciseMediaDrawer } from '@/ui/ExerciseMediaDrawer';
 
 type GroupedWorksets = Record<string, Record<string, Workset[]>>;
 
@@ -21,11 +24,18 @@ export default function WorkoutDetailScreen() {
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const deleteWorkoutLog = useAppStore((state) => state.deleteWorkoutLog);
+  const toggleFavoriteExercise = useAppStore((state) => state.toggleFavoriteExercise);
   const settings = useAppStore((state) => state.data.settings);
   const user = useCurrentUser();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [mediaPreview, setMediaPreview] = useState<{
+    id?: string;
+    name: string;
+    groupKey?: string;
+  } | null>(null);
 
   const date = typeof params.date === 'string' ? params.date : '';
+  const favoriteExerciseIds = MEDIA_ENABLED ? user?.favoriteExerciseIds ?? [] : [];
 
   const log = useMemo(() => {
     if (!user || !date) return null;
@@ -47,6 +57,16 @@ export default function WorkoutDetailScreen() {
   const handleDelete = () => {
     if (!date) return;
     setConfirmDelete(true);
+  };
+
+  const handleOpenMedia = (exerciseId?: string, fallbackName?: string, groupKey?: string) => {
+    if (!MEDIA_ENABLED || (!exerciseId && !fallbackName)) return;
+    const label =
+      (exerciseId && getExerciseNameForUser(exerciseId, user?.customExercises)) ||
+      fallbackName ||
+      exerciseId ||
+      'Exercise';
+    setMediaPreview({ id: exerciseId, name: label, groupKey });
   };
 
   if (!hydrated || loading) {
@@ -101,16 +121,36 @@ export default function WorkoutDetailScreen() {
           <View key={group} style={styles.groupCard}>
             <ThemedText type="defaultSemiBold">{formatLabel(group)}</ThemedText>
             {Object.entries(exercises).map(([exerciseId, sets]) => (
-              <View key={exerciseId} style={styles.exerciseBlock}>
-                <ThemedText style={styles.mutedText}>{sets[0]?.exercise || exerciseId}</ThemedText>
+              <Pressable
+                key={exerciseId}
+                style={styles.exerciseBlock}
+                onPress={
+                  MEDIA_ENABLED
+                    ? () =>
+                        handleOpenMedia(
+                          exerciseId,
+                          sets[0]?.exercise || exerciseId,
+                          sets[0]?.group || group,
+                        )
+                    : undefined
+                }
+              >
+                <View style={styles.exerciseHeader}>
+                  <ThemedText style={styles.mutedText}>
+                    {sets[0]?.exercise || exerciseId}
+                  </ThemedText>
+                  {MEDIA_ENABLED && exerciseId && favoriteExerciseIds.includes(exerciseId) ? (
+                    <Ionicons name="bookmark" size={14} color={theme.colors.accentTeal} />
+                  ) : null}
+                </View>
                 {sets.map((set, index) => (
                   <ThemedText key={`${exerciseId}-${index}`} style={styles.setLine}>
                     {set.type === 'cardio'
-                      ? formatCardioLine(set, settings)
+                      ? formatCardioLine(set as WorksetCardio, settings)
                       : `${set.reps} reps - ${formatWeight(set.weight, settings)}`}
                   </ThemedText>
                 ))}
-              </View>
+              </Pressable>
             ))}
           </View>
         ))}
@@ -146,6 +186,24 @@ export default function WorkoutDetailScreen() {
         }}
         onCancel={() => setConfirmDelete(false)}
       />
+      {MEDIA_ENABLED ? (
+        <ExerciseMediaDrawer
+          visible={Boolean(mediaPreview)}
+          exerciseName={mediaPreview?.name ?? ''}
+          groupLabel={mediaPreview?.groupKey ? formatLabel(mediaPreview.groupKey) : undefined}
+          media={mediaPreview?.id ? getExerciseMedia(mediaPreview.id) : null}
+          isFavorite={mediaPreview?.id ? favoriteExerciseIds.includes(mediaPreview.id) : false}
+          onToggleFavorite={
+            mediaPreview?.id
+              ? () => {
+                  const id = mediaPreview.id;
+                  if (id) toggleFavoriteExercise(id);
+                }
+              : undefined
+          }
+          onClose={() => setMediaPreview(null)}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -156,7 +214,7 @@ function formatLabel(value: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-function formatWeight(value: number, settings: { units: string; weightPrecision: number }): string {
+function formatWeight(value: number, settings: { units: Units; weightPrecision: number }): string {
   const precision = typeof settings.weightPrecision === 'number' ? settings.weightPrecision : 1;
   if (settings.units === 'metric') {
     return `${(value * 0.45359237).toFixed(precision)} kg`;
@@ -164,7 +222,7 @@ function formatWeight(value: number, settings: { units: string; weightPrecision:
   return `${value.toFixed(precision)} lbs`;
 }
 
-function formatCardioLine(set: Workset, settings: { units: string }): string {
+function formatCardioLine(set: WorksetCardio, settings: { units: Units }): string {
   const durationLabel = formatDurationMinutes(set.durationMinutes);
   const distance =
     typeof set.distance === 'number' && set.distance > 0
@@ -225,6 +283,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(8, 12, 30, 0.6)',
   },
   exerciseBlock: {
+    gap: theme.spacing.xs,
+  },
+  exerciseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: theme.spacing.xs,
   },
   setLine: {

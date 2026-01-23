@@ -23,6 +23,12 @@ export interface AppSettings {
   highContrast?: boolean;
   textScale?: 'normal' | 'large';
   language?: string;
+  streakRemindersEnabled?: boolean;
+  weeklySummaryEnabled?: boolean;
+  weeklySummaryDay?: number;
+  weeklySummaryTime?: string;
+  emailNotificationsEnabled?: boolean;
+  calendarExportsEnabled?: boolean;
 }
 
 export interface WorksetStrength {
@@ -70,6 +76,8 @@ export interface CustomExercise {
   groupKey: string;
   name: string;
   createdAt?: string;
+  mediaGif?: string;
+  tips?: string[];
 }
 
 export interface MeasurementLog {
@@ -121,6 +129,7 @@ export interface User {
   workoutTemplateOrder?: string[];
   hiddenTemplateIds?: string[];
   customExercises?: CustomExercise[];
+  favoriteExerciseIds?: ExerciseId[];
 }
 
 export interface AppData {

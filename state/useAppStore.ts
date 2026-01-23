@@ -40,6 +40,7 @@ type StoreState = {
   addCustomExercise: (exercise: { groupKey: string; name: string }) => Promise<CustomExercise | null>;
   updateCustomExercise: (exerciseId: string, patch: { name?: string }) => Promise<void>;
   deleteCustomExercise: (exerciseId: string) => Promise<void>;
+  toggleFavoriteExercise: (exerciseId: string) => Promise<void>;
   deleteUser: (userId: string) => Promise<void>;
   listUsers: () => User[];
 };
@@ -272,6 +273,24 @@ export const useAppStore = create<StoreState>((set, get) => ({
     if (!user || !Array.isArray(user.customExercises)) return;
     const nextExercises = user.customExercises.filter((exercise) => exercise.id !== exerciseId);
     const nextUser: User = { ...user, customExercises: nextExercises };
+    const nextData: AppData = {
+      ...data,
+      users: {
+        ...data.users,
+        [nextUser.id]: nextUser,
+      },
+    };
+    await saveData(nextData);
+    set({ data: nextData });
+  },
+  toggleFavoriteExercise: async (exerciseId) => {
+    const { data } = get();
+    const user = storageGetCurrentUser(data);
+    if (!user) return;
+    const current = Array.isArray(user.favoriteExerciseIds) ? [...user.favoriteExerciseIds] : [];
+    const exists = current.includes(exerciseId);
+    const nextFavorites = exists ? current.filter((id) => id !== exerciseId) : [...current, exerciseId];
+    const nextUser: User = { ...user, favoriteExerciseIds: nextFavorites };
     const nextData: AppData = {
       ...data,
       users: {

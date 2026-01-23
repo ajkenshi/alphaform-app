@@ -3,8 +3,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import type { WorkoutLog, Workset } from '@/core/models';
-import { EXERCISE_LIBRARY } from '@/core/exerciseLibrary';
+import type { Units, WorkoutLog, Workset, WorksetCardio } from '@/core/models';
+import { getExerciseNameForUser } from '@/core/exerciseLibrary';
+import { getExerciseMedia, MEDIA_ENABLED } from '@/core/exerciseMedia';
 import { formatDateDisplay, sortByDateDesc } from '@/core/date';
 import { formatCardioDistance, formatDurationMinutes } from '@/core/cardio';
 import { ThemedText } from '@/components/themed-text';
@@ -15,6 +16,7 @@ import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { ConfirmModal } from '@/ui/ConfirmModal';
 import { StaticTabBar } from '@/ui/StaticTabBar';
+import { ExerciseMediaDrawer } from '@/ui/ExerciseMediaDrawer';
 
 type GroupedWorksets = Record<string, Record<string, Workset[]>>;
 
@@ -49,8 +51,10 @@ export default function WorkoutHistoryScreen() {
   const hydrated = useAppStore((state) => state.hydrated);
   const loading = useAppStore((state) => state.loading);
   const deleteWorkoutLog = useAppStore((state) => state.deleteWorkoutLog);
+  const toggleFavoriteExercise = useAppStore((state) => state.toggleFavoriteExercise);
   const settings = useAppStore((state) => state.data.settings);
   const user = useCurrentUser();
+  const favoriteExerciseIds = MEDIA_ENABLED ? user?.favoriteExerciseIds ?? [] : [];
 
   const logs = useMemo(() => {
     if (!user?.logs) return [];
@@ -89,6 +93,11 @@ export default function WorkoutHistoryScreen() {
   const [expandedMonth, setExpandedMonth] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [confirmDate, setConfirmDate] = useState<string | null>(null);
+  const [mediaPreview, setMediaPreview] = useState<{
+    id?: string;
+    name: string;
+    groupKey?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!logs.length) {
@@ -121,6 +130,17 @@ export default function WorkoutHistoryScreen() {
 
   const handleDelete = (date: string) => {
     setConfirmDate(date);
+  };
+
+  const handleOpenMedia = (exerciseId?: string, fallbackName?: string, groupKey?: string) => {
+    if (!exerciseId && !fallbackName) return;
+    if (!MEDIA_ENABLED) return;
+    const resolvedName =
+      (exerciseId && getExerciseNameForUser(exerciseId, user?.customExercises)) ||
+      fallbackName ||
+      exerciseId ||
+      'Exercise';
+    setMediaPreview({ id: exerciseId, name: resolvedName, groupKey });
   };
 
   if (!hydrated || loading) {
@@ -280,21 +300,41 @@ export default function WorkoutHistoryScreen() {
               <View key={group} style={styles.detailGroup}>
                 <ThemedText style={styles.groupLabel}>{formatLabel(group)}</ThemedText>
                 {Object.entries(exercises).map(([exerciseId, sets]) => (
-                  <View key={exerciseId} style={styles.exerciseBlock}>
-                    <ThemedText type="defaultSemiBold">
-                      {sets[0]?.exercise || exerciseId}
-                    </ThemedText>
+                    <Pressable
+                      key={exerciseId}
+                      style={styles.exerciseBlock}
+                      onPress={
+                        MEDIA_ENABLED
+                          ? () =>
+                              handleOpenMedia(
+                                exerciseId,
+                                sets[0]?.exercise || exerciseId,
+                                sets[0]?.group || group,
+                              )
+                          : undefined
+                      }
+                    >
+                      <View style={styles.exerciseHeader}>
+                        <ThemedText type="defaultSemiBold">
+                          {sets[0]?.exercise || exerciseId}
+                        </ThemedText>
+                      {MEDIA_ENABLED && exerciseId && favoriteExerciseIds.includes(exerciseId) ? (
+                        <Pill variant="outline" style={styles.favoriteBadge}>
+                          <ThemedText style={styles.favoriteBadgeText}>Pinned</ThemedText>
+                        </Pill>
+                      ) : null}
+                    </View>
                     {sets.map((set, index) => {
                       const setIndex = index + 1;
                       return (
                         <ThemedText key={`${exerciseId}-${index}`} style={styles.setLine}>
                           {set.type === 'cardio'
-                            ? formatCardioLine(set, settings, setIndex)
+                            ? formatCardioLine(set as WorksetCardio, settings, setIndex)
                             : `${setIndex} reps x ${formatWeight(set.weight, settings)}`}
                         </ThemedText>
                       );
                     })}
-                  </View>
+                  </Pressable>
                 ))}
               </View>
             ))}
@@ -313,6 +353,24 @@ export default function WorkoutHistoryScreen() {
         }}
         onCancel={() => setConfirmDate(null)}
       />
+      {MEDIA_ENABLED ? (
+        <ExerciseMediaDrawer
+          visible={Boolean(mediaPreview)}
+          exerciseName={mediaPreview?.name ?? ''}
+          groupLabel={mediaPreview?.groupKey ? formatLabel(mediaPreview.groupKey) : undefined}
+          media={mediaPreview?.id ? getExerciseMedia(mediaPreview.id) : null}
+          isFavorite={mediaPreview?.id ? favoriteExerciseIds.includes(mediaPreview.id) : false}
+          onToggleFavorite={
+            mediaPreview?.id
+              ? () => {
+                  const id = mediaPreview.id;
+                  if (id) toggleFavoriteExercise(id);
+                }
+              : undefined
+          }
+          onClose={() => setMediaPreview(null)}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -340,7 +398,7 @@ function formatWorkoutTitle(log: WorkoutLog): string {
   return groups.size ? Array.from(groups).join(' - ') : 'Workout';
 }
 
-function formatWeight(value: number, settings: { units: string; weightPrecision: number }): string {
+function formatWeight(value: number, settings: { units: Units; weightPrecision: number }): string {
   const precision = typeof settings.weightPrecision === 'number' ? settings.weightPrecision : 1;
   if (settings.units === 'metric') {
     return `${(value * 0.45359237).toFixed(precision)} kg`;
@@ -349,8 +407,8 @@ function formatWeight(value: number, settings: { units: string; weightPrecision:
 }
 
 function formatCardioLine(
-  set: Workset,
-  settings: { units: string },
+  set: WorksetCardio,
+  settings: { units: Units },
   setIndex: number,
 ): string {
   const durationLabel = formatDurationMinutes(set.durationMinutes);
@@ -485,6 +543,20 @@ const styles = StyleSheet.create({
   exerciseBlock: {
     gap: theme.spacing.xs,
     paddingLeft: theme.spacing.sm,
+  },
+  exerciseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  favoriteBadge: {
+    borderColor: 'rgba(90,118,255,0.35)',
+    backgroundColor: 'rgba(20,27,60,0.6)',
+  },
+  favoriteBadgeText: {
+    color: theme.colors.accentTeal,
+    fontSize: 11,
+    fontFamily: 'Outfit-Medium',
   },
   setLine: {
     color: theme.colors.mutedText,
