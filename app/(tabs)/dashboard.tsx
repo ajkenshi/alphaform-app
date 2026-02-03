@@ -55,7 +55,7 @@ export default function DashboardScreen() {
     );
   }
 
-  const recentLogs = user?.logs ? sortByDateDesc(user.logs).slice(0, 4) : [];
+  const recentLogs = user?.logs ? sortByDateDesc(user.logs).slice(0, 5) : [];
   const weightUnit = settings.units === 'metric' ? 'kg' : 'lbs';
   const formattedWeight =
     typeof currentWeight === 'number'
@@ -95,13 +95,13 @@ export default function DashboardScreen() {
             </ThemedText>
             <ThemedText style={styles.profileMeta}>
               {user?.age ? `${user.age} years` : '-'} - {formatHeight(user)}
-            </ThemedText>
-            <ThemedText style={styles.profileMeta}>
-              Body fat:{' '}
-              <ThemedText style={styles.mutedText}>
-                {typeof user?.bodyFat === 'number' ? `${user.bodyFat.toFixed(1)}%` : '-'}
               </ThemedText>
-            </ThemedText>
+              <ThemedText style={styles.profileMeta}>
+              Body fat:{' '}
+                <ThemedText style={styles.mutedText}>
+                  {typeof user?.bodyFat === 'number' ? `${user.bodyFat.toFixed(1)}%` : '-'}
+                </ThemedText>
+              </ThemedText>
           </View>
           <View style={styles.profileWeightChip}>
             <ThemedText style={styles.labelSmall}>Current weight</ThemedText>
@@ -219,7 +219,7 @@ export default function DashboardScreen() {
         {prTimeline.length === 0 ? (
           <ThemedText style={styles.mutedText}>No personal records yet—keep logging.</ThemedText>
         ) : (
-          prTimeline.map((item, index) => {
+          prTimeline.slice(0, 5).map((item, index) => {
             const isLast = index === prTimeline.length - 1;
             return (
               <View key={`${item.date}-${item.exercise}`} style={styles.activityRow}>

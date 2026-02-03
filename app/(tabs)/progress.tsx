@@ -140,9 +140,9 @@ export default function ProgressScreen() {
 
   const recentEntries = useMemo(() => {
     if (mode === 'measurements') {
-      return measurementSeries.slice(0, 6);
+      return measurementSeries.slice(0, 5);
     }
-    return compositionSeries.slice(0, 6);
+    return compositionSeries.slice(0, 5);
   }, [mode, measurementSeries, compositionSeries]);
 
   const prs = useMemo(() => {
@@ -290,7 +290,7 @@ export default function ProgressScreen() {
                     onChange={(next) => setCompositionKey(next as CompositionKey)}
                     options={[
                       { label: 'Weight', value: 'weight' },
-                      { label: 'Body fat', value: 'bodyfat' },
+              { label: 'Body fat', value: 'bodyfat' },
                     ]}
                     style={styles.segmentedInline}
                   />

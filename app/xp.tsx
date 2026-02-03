@@ -14,9 +14,9 @@ export default function XpInfoScreen() {
   return (
     <Screen currentUserName={user?.name} scroll floatingFooter={<StaticTabBar />}>
       <View style={styles.pageHeader}>
-        <ThemedText type="title">How AlphaForm works</ThemedText>
+        <ThemedText type="title">How ALPHAFORM works</ThemedText>
         <ThemedText style={styles.subtitle}>
-          Understand how training builds your AlphaForm XP and Strength tiers.
+          Understand how training builds your ALPHAFORM XP and Strength tiers.
         </ThemedText>
       </View>
 
@@ -32,7 +32,7 @@ export default function XpInfoScreen() {
         </View>
         <View style={styles.cardBody}>
           <ThemedText style={styles.bodyText}>
-            AlphaForm XP grows when you train consistently and push your limits. Every workout adds XP
+            ALPHAFORM XP grows when you train consistently and push your limits. Every workout adds XP
             based on how much work you did, how often you trained, and whether you set a new personal best.
           </ThemedText>
           <ThemedText style={styles.bodyText}>
@@ -50,7 +50,7 @@ export default function XpInfoScreen() {
       <GlassCard>
         <View style={styles.cardHeader}>
           <View>
-            <ThemedText type="subtitle">AlphaForm formula (summary)</ThemedText>
+            <ThemedText type="subtitle">ALPHAFORM formula (summary)</ThemedText>
             <ThemedText style={styles.mutedText}>What impacts XP the most.</ThemedText>
           </View>
           <Pill variant="neutral">

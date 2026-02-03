@@ -844,7 +844,7 @@ async function handleCalendarExport(
     const ics = buildIcs(entry);
     await Share.share({
       message: ics,
-      title: `${entry.title} - AlphaForm`,
+      title: `${entry.title} - ALPHAFORM`,
     });
   } catch {
     setNotifyInfo({
@@ -881,14 +881,14 @@ function buildIcs(entry: CalendarEntry): string {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//AlphaForm//Schedule//EN',
+    'PRODID:-//ALPHAFORM//Schedule//EN',
     'BEGIN:VEVENT',
     `UID:${uid}`,
     `DTSTAMP:${date}T120000Z`,
     `DTSTART:${dtStart}`,
     `DTEND:${dtEnd}`,
     `SUMMARY:${entry.title}`,
-    entry.subtitle ? `DESCRIPTION:${entry.subtitle}` : 'DESCRIPTION:AlphaForm training',
+    entry.subtitle ? `DESCRIPTION:${entry.subtitle}` : 'DESCRIPTION:ALPHAFORM training',
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\n');

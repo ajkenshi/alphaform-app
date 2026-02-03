@@ -46,7 +46,7 @@ export default function OnboardingScreen() {
   useEffect(() => {
     if (!hydrated || loading) return;
     if (userCount > 0) {
-      router.replace({ pathname: '/(tabs)/workouts' });
+      router.replace({ pathname: '/(tabs)/dashboard' });
     }
   }, [hydrated, loading, userCount, router]);
 
@@ -146,7 +146,7 @@ export default function OnboardingScreen() {
       goalWeight: parsedGoalWeight,
       bodyFat: undefined,
     });
-    router.replace({ pathname: '/(tabs)/workouts' });
+    router.replace({ pathname: '/(tabs)/dashboard' });
   };
 
   if (!hydrated || loading) {
@@ -159,8 +159,38 @@ export default function OnboardingScreen() {
 
   return (
     <Screen currentUserName={null} scroll showMenu={false}>
+      <GlassCard variant="elevated" style={styles.heroCard}>
+        <View style={styles.heroHeader}>
+          <View>
+            <ThemedText style={styles.heroKicker}>WELCOME TO ALPHAFORM</ThemedText>
+            <ThemedText type="title">Your journey starts here</ThemedText>
+            <ThemedText style={styles.mutedText}>
+              Local-first, offline-ready, built to help you stay consistent.
+            </ThemedText>
+          </View>
+          <Pill variant="neutral" style={styles.heroPill}>
+            <Ionicons name="shield-checkmark-outline" size={14} color={theme.colors.textOnAccent} />
+            <ThemedText style={styles.heroPillText}>Data stays on device</ThemedText>
+          </Pill>
+        </View>
+        <View style={styles.heroBullets}>
+          <View style={styles.heroBullet}>
+            <Ionicons name="flash-outline" size={16} color={theme.colors.accentTeal} />
+            <ThemedText style={styles.mutedText}>Fast setup, no account required.</ThemedText>
+          </View>
+          <View style={styles.heroBullet}>
+            <Ionicons name="barbell-outline" size={16} color={theme.colors.accentBlue} />
+            <ThemedText style={styles.mutedText}>Track strength, habits, and progress.</ThemedText>
+          </View>
+          <View style={styles.heroBullet}>
+            <Ionicons name="leaf-outline" size={16} color={theme.colors.accentTeal} />
+            <ThemedText style={styles.mutedText}>Built by someone who trains daily.</ThemedText>
+          </View>
+        </View>
+      </GlassCard>
+
       <GlassCard variant="elevated">
-        <ThemedText type="title">Welcome to AlphaForm</ThemedText>
+        <ThemedText type="title">Welcome to ALPHAFORM</ThemedText>
         <ThemedText type="subtitle">Let&apos;s set up your profile in a few steps.</ThemedText>
         <View style={styles.stepRow}>
           {['Access', 'Basics', 'Goals'].map((label, index) => (
@@ -176,30 +206,20 @@ export default function OnboardingScreen() {
           ))}
         </View>
 
-        {step === 0 ? (
-          <View style={styles.section}>
-            <ThemedText style={styles.sectionTitle}>Get started</ThemedText>
-            <ThemedText style={styles.mutedText}>
-              Choose how you’d like to sign in. We’ll keep your data on device until you export it.
-            </ThemedText>
-            <Pressable style={styles.authButton} onPress={handleAuthContinue}>
-              <Ionicons name="logo-apple" size={18} color={theme.colors.text} />
-              <ThemedText style={styles.authText}>Continue with Apple</ThemedText>
-            </Pressable>
-            <Pressable style={styles.authButton} onPress={handleAuthContinue}>
-              <Ionicons name="logo-google" size={18} color={theme.colors.text} />
-              <ThemedText style={styles.authText}>Continue with Google</ThemedText>
-            </Pressable>
-            <Pressable style={styles.authButton} onPress={handleAuthContinue}>
-              <Ionicons name="mail-outline" size={18} color={theme.colors.text} />
-              <ThemedText style={styles.authText}>Continue with Email</ThemedText>
-            </Pressable>
-          </View>
-        ) : null}
+          {step === 0 ? (
+            <View style={styles.section}>
+              <ThemedText style={styles.sectionTitle}>Get started</ThemedText>
+              <ThemedText style={styles.mutedText}>
+                Local-first onboarding. No accounts needed - just set your basics to begin.
+              </ThemedText>
+              <PrimaryButton title="Get started" onPress={handleAuthContinue} />
+            </View>
+          ) : null}
 
         {step === 1 ? (
           <View style={styles.section}>
             <ThemedText style={styles.sectionTitle}>Basics</ThemedText>
+            <ThemedText style={styles.label}>Display name</ThemedText>
             <TextInput
               style={styles.input}
               value={displayName}
@@ -207,6 +227,7 @@ export default function OnboardingScreen() {
               placeholder="Display name"
               placeholderTextColor={theme.colors.mutedText}
             />
+            <ThemedText style={styles.label}>Gender</ThemedText>
             <SegmentedControl
               value={gender}
               options={[
@@ -216,6 +237,7 @@ export default function OnboardingScreen() {
               ]}
               onChange={setGender}
             />
+            <ThemedText style={styles.label}>Age</ThemedText>
             <TextInput
               style={styles.input}
               value={age}
@@ -223,6 +245,15 @@ export default function OnboardingScreen() {
               placeholder="Age"
               placeholderTextColor={theme.colors.mutedText}
               keyboardType="numeric"
+            />
+            <ThemedText style={styles.label}>Unit</ThemedText>
+            <SegmentedControl
+              value={units}
+              options={[
+                { label: 'Imperial', value: 'imperial' },
+                { label: 'Metric', value: 'metric' },
+              ]}
+              onChange={setUnits}
             />
             <View style={styles.buttonRow}>
               <Pressable style={styles.secondaryButton} onPress={() => setStep(0)}>
@@ -236,6 +267,7 @@ export default function OnboardingScreen() {
         {step === 2 ? (
           <View style={styles.section}>
             <ThemedText style={styles.sectionTitle}>Your goals</ThemedText>
+            <ThemedText style={styles.label}>Direction</ThemedText>
             <SegmentedControl
               value={goalMode}
               options={[
@@ -244,14 +276,7 @@ export default function OnboardingScreen() {
               ]}
               onChange={setGoalMode}
             />
-            <SegmentedControl
-              value={units}
-              options={[
-                { label: 'Imperial', value: 'imperial' },
-                { label: 'Metric', value: 'metric' },
-              ]}
-              onChange={setUnits}
-            />
+            <ThemedText style={styles.label}>Focus</ThemedText>
             <SegmentedControl
               value={goalFocus}
               options={[
@@ -260,6 +285,7 @@ export default function OnboardingScreen() {
               ]}
               onChange={(value) => setGoalFocus(value as 'fat_loss' | 'muscle_gain')}
             />
+            <ThemedText style={styles.label}>Height</ThemedText>
             {units === 'metric' ? (
               <TextInput
                 style={styles.input}
@@ -289,6 +315,7 @@ export default function OnboardingScreen() {
                 />
               </View>
             )}
+            <ThemedText style={styles.label}>Current weight</ThemedText>
             <TextInput
               style={styles.input}
               value={currentWeight}
@@ -297,6 +324,7 @@ export default function OnboardingScreen() {
               placeholderTextColor={theme.colors.mutedText}
               keyboardType="numeric"
             />
+            <ThemedText style={styles.label}>Goal weight</ThemedText>
             <TextInput
               style={styles.input}
               value={goalWeight}
@@ -344,6 +372,42 @@ const styles = StyleSheet.create({
     color: theme.colors.textOnAccent,
     fontFamily: 'Outfit-Medium',
   },
+  heroCard: {
+    marginBottom: theme.spacing.md,
+    gap: theme.spacing.sm,
+  },
+  heroHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+  },
+  heroKicker: {
+    color: theme.colors.accentTeal,
+    fontSize: 12,
+    letterSpacing: 1,
+    fontFamily: 'Outfit-Medium',
+  },
+  heroPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    backgroundColor: 'rgba(20,27,60,0.8)',
+    borderColor: 'rgba(124,255,196,0.4)',
+  },
+  heroPillText: {
+    color: theme.colors.textOnAccent,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  heroBullets: {
+    gap: theme.spacing.xs,
+  },
+  heroBullet: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
   section: {
     gap: theme.spacing.md,
     marginTop: theme.spacing.sm,
@@ -356,6 +420,11 @@ const styles = StyleSheet.create({
   mutedText: {
     color: theme.colors.mutedText,
     fontSize: 13,
+  },
+  label: {
+    color: theme.colors.mutedText,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
   },
   input: {
     borderWidth: 1,

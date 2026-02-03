@@ -12,13 +12,13 @@ import { Screen } from '@/ui/Screen';
 import { GlassCard } from '@/ui/GlassCard';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
-import { RecapShareCard } from './RecapShareCard';
+import { RecapShareCard } from '@/ui/RecapShareCard';
 import {
   cleanupTempFiles,
   generateRecapImageAsync,
   saveImageToGalleryAsync,
   shareImageAsync,
-} from './shareUtils';
+} from '@/core/shareUtils';
 
 export default function WorkoutSummaryScreen() {
   const router = useRouter();
@@ -138,7 +138,15 @@ export default function WorkoutSummaryScreen() {
 }
 
 function buildStats(log: WorkoutLog | null) {
-  if (!log) return { exercises: 0, sets: 0, volume: 0, volumeLabel: '-', cardioLabel: '-' };
+  if (!log)
+    return {
+      exercises: 0,
+      sets: 0,
+      volume: 0,
+      volumeLabel: '-',
+      cardioLabel: 'No cardio',
+      hasCardio: false,
+    };
   const seen = new Set<string>();
   let sets = 0;
   let volume = 0;
@@ -159,7 +167,8 @@ function buildStats(log: WorkoutLog | null) {
     sets,
     volume,
     volumeLabel: volume > 0 ? `${Math.round(volume)} total` : '-',
-    cardioLabel: cardioMinutes > 0 ? `${Math.round(cardioMinutes)} min` : '-',
+    cardioLabel: cardioMinutes > 0 ? `${Math.round(cardioMinutes)} min` : 'No cardio',
+    hasCardio: cardioMinutes > 0,
   };
 }
 

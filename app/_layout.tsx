@@ -87,6 +87,8 @@ export default function RootLayout() {
               <Stack.Screen name="workout/summary" options={{ headerShown: false, animation: 'none' }} />
               <Stack.Screen name="settings/backup" options={{ title: 'Backup' }} />
               <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
+              <Stack.Screen name="legal/privacy" options={{ headerShown: false }} />
+              <Stack.Screen name="legal/terms" options={{ headerShown: false }} />
               <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
             </Stack>
             <StatusBar style="light" backgroundColor={theme.colors.background} />

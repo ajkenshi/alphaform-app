@@ -2,7 +2,7 @@
 
 Paths are locked to the current asset set. If you provide replacements later, swap the files in-place using the same filenames.
 
-- App name (store/display): **AlphaForm**
+- App name (store/display): **ALPHAFORM**
 - App icon: `assets/images/icon_android.png` (used for both platforms)
 - Android adaptive icon:
   - Foreground: `assets/images/android-icon-foreground.png`

@@ -42,7 +42,7 @@ const NAV_ITEMS: MenuItem[] = [
 ];
 
 const XP_ITEMS: MenuItem[] = [
-  { label: 'How does AlphaForm work?', icon: 'help-circle-outline', route: '/xp' },
+  { label: 'How does ALPHAFORM work?', icon: 'help-circle-outline', route: '/xp' },
 ];
 
 const RESOURCE_ITEMS: MenuItem[] = [
@@ -72,7 +72,7 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
     }
     setInfo({
       title: 'Coming soon',
-      message: `${item.label} will be available soon in AlphaForm.`,
+      message: `${item.label} will be available soon in ALPHAFORM.`,
     });
   };
 

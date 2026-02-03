@@ -10,14 +10,14 @@ import { ThemedText } from '@/components/themed-text';
 import { CENTER_ROUTE, ORDER, TAB_CONFIG } from '@/ui/GlassTabBar';
 import { theme } from '@/ui/theme';
 
-type TabRouteName = (typeof ORDER)[number];
+type TabRouteName = (typeof ORDER)[number] | 'none';
 
-const ROUTE_PATHS: Record<TabRouteName, string> = {
-  dashboard: '/dashboard',
-  workouts: '/workouts',
-  measurements: '/measurements',
-  progress: '/progress',
-  strength: '/strength',
+const ROUTE_PATHS: Record<Exclude<TabRouteName, 'none'>, string> = {
+  dashboard: '/(tabs)/dashboard',
+  workouts: '/(tabs)/workouts',
+  measurements: '/(tabs)/measurements',
+  progress: '/(tabs)/progress',
+  strength: '/(tabs)/strength',
 };
 
 const LEFT_ROUTES: TabRouteName[] = ['workouts', 'measurements'];
@@ -117,18 +117,20 @@ export function StaticTabBar() {
 }
 
 function getActiveRoute(pathname: string | null): TabRouteName {
-  if (!pathname) return 'dashboard';
-  if (pathname.startsWith('/workout') || pathname.startsWith('/workouts')) {
-    return 'workouts';
-  }
-  if (pathname.startsWith('/measurements')) return 'measurements';
-  if (pathname.startsWith('/progress')) return 'progress';
-  if (pathname.startsWith('/strength')) return 'strength';
-  if (pathname.startsWith('/dashboard')) return 'dashboard';
-  return 'dashboard';
+  if (!pathname) return 'none';
+  if (pathname.includes('/(tabs)/workouts') || pathname.startsWith('/workout')) return 'workouts';
+  if (pathname.includes('/(tabs)/measurements')) return 'measurements';
+  if (pathname.includes('/(tabs)/progress')) return 'progress';
+  if (pathname.includes('/(tabs)/strength')) return 'strength';
+  if (pathname.includes('/(tabs)/dashboard')) return 'dashboard';
+  return 'none';
 }
 
-function navigateTo(router: ReturnType<typeof useRouter>, route: TabRouteName, active: TabRouteName) {
+function navigateTo(
+  router: ReturnType<typeof useRouter>,
+  route: Exclude<TabRouteName, 'none'>,
+  active: TabRouteName,
+) {
   if (route === active) return;
   router.replace(ROUTE_PATHS[route]);
 }

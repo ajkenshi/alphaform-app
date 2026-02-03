@@ -11,7 +11,7 @@ import { formatCardioDistance } from '@/core/cardio';
 type RecapShareCardProps = {
   log: WorkoutLog;
   units: 'imperial' | 'metric';
-  stats: { exercises: number; sets: number; volumeLabel: string; cardioLabel: string };
+  stats: { exercises: number; sets: number; volumeLabel: string; cardioLabel: string; hasCardio: boolean };
 };
 
 export function RecapShareCard({ log, units, stats }: RecapShareCardProps) {
@@ -25,12 +25,12 @@ export function RecapShareCard({ log, units, stats }: RecapShareCardProps) {
   const topExercises = (log.worksets || [])
     .filter((ws) => ws.type === 'strength')
     .slice(0, 3)
-    .map((ws) => `${ws.exercise} · ${ws.repsPerSet || ws.reps} reps @ ${(ws.weight || 0).toFixed(1)}`);
+    .map((ws) => `${ws.exercise} - ${ws.repsPerSet || ws.reps} reps @ ${(ws.weight || 0).toFixed(1)}`);
 
   const cardioLine = (log.worksets || [])
     .filter((ws) => ws.type === 'cardio')
     .map((ws) => `${ws.exercise}: ${ws.durationMinutes || 0} min ${formatCardioDistance(ws.distance ?? 0, ws.exerciseId, units)}`)
-    .join(' • ');
+    .join(' | ');
 
   return (
     <View style={styles.wrap}>
@@ -70,18 +70,25 @@ export function RecapShareCard({ log, units, stats }: RecapShareCardProps) {
                 <ThemedText style={styles.lineText}>{line}</ThemedText>
               </View>
             ))}
-            {cardioLine ? (
+            {stats.hasCardio ? (
+              cardioLine ? (
+                <View style={styles.lineRow}>
+                  <Ionicons name="pulse-outline" size={14} color={theme.colors.accentBlue} />
+                  <ThemedText style={styles.lineText}>{cardioLine}</ThemedText>
+                </View>
+              ) : null
+            ) : (
               <View style={styles.lineRow}>
-                <Ionicons name="pulse-outline" size={14} color={theme.colors.accentBlue} />
-                <ThemedText style={styles.lineText}>{cardioLine}</ThemedText>
+                <Ionicons name="pulse-outline" size={14} color={theme.colors.mutedText} />
+                <ThemedText style={styles.lineText}>No cardio this session</ThemedText>
               </View>
-            ) : null}
+            )}
           </View>
         ) : null}
 
         <View style={styles.footer}>
           <ThemedText style={styles.footerBrand}>Alphaform</ThemedText>
-          <ThemedText style={styles.footerTag}>Train smarter · Share stronger</ThemedText>
+          <ThemedText style={styles.footerTag}>Train smarter - Share stronger</ThemedText>
         </View>
       </LinearGradient>
     </View>
@@ -195,3 +202,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
 });
+

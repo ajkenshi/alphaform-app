@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+﻿import { useEffect, useMemo, useState } from 'react';
+import { Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import DraggableFlatList, {
@@ -8,6 +8,7 @@ import DraggableFlatList, {
 
 import { ThemedText } from '@/components/themed-text';
 import { ConfirmModal } from '@/ui/ConfirmModal';
+import { PrimaryButton } from '@/ui/PrimaryButton';
 import { useAppStore, useCurrentUser } from '@/state/useAppStore';
 import { theme } from '@/ui/theme';
 import { Screen } from '@/ui/Screen';
@@ -16,6 +17,7 @@ import { Pill } from '@/ui/Pill';
 import { StaticTabBar } from '@/ui/StaticTabBar';
 import { DEFAULT_WORKOUT_TEMPLATES, getAllWorkoutTemplates } from '@/core/workoutTemplates';
 import type { WorkoutTemplate } from '@/core/models';
+import { generateId } from '@/core/ids';
 
 export default function WorkoutTemplatesScreen() {
   const router = useRouter();
@@ -36,6 +38,9 @@ export default function WorkoutTemplatesScreen() {
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState<string>('all');
   const [durationFilter, setDurationFilter] = useState<'all' | 'short' | 'medium' | 'long'>('all');
+  const [importVisible, setImportVisible] = useState(false);
+  const [importPayload, setImportPayload] = useState('');
+  const [importError, setImportError] = useState('');
 
   useEffect(() => {
     setEditTemplates(templates);
@@ -97,6 +102,55 @@ export default function WorkoutTemplatesScreen() {
     updateCurrentUser({ workoutTemplateOrder: nextTemplates.map((item) => item.id) });
   };
 
+  const handleShareTemplate = async (template: WorkoutTemplate) => {
+    const payload = JSON.stringify({
+      type: 'alphaform-template',
+      name: template.name,
+      worksets: template.worksets,
+      createdAt: template.createdAt,
+    });
+    const message = `ALPHAFORM template: ${template.name}\n\nCopy the text below and import it in Templates > Import:\n${payload}`;
+    await Share.share({ message });
+  };
+
+  const handleImportTemplate = async () => {
+    setImportError('');
+    if (!user) {
+      setImportError('Create a profile before importing.');
+      return;
+    }
+    let parsed: any;
+    try {
+      parsed = JSON.parse(importPayload);
+    } catch {
+      setImportError('Invalid data. Paste the full shared template text.');
+      return;
+    }
+    if (!parsed || parsed.type !== 'alphaform-template' || !Array.isArray(parsed.worksets)) {
+      setImportError('Not a valid ALPHAFORM template.');
+      return;
+    }
+    const safeName =
+      typeof parsed.name === 'string' && parsed.name.trim().length
+        ? parsed.name.trim().slice(0, 60)
+        : 'Shared template';
+    const nextTemplate: WorkoutTemplate = {
+      id: generateId('template'),
+      name: safeName,
+      worksets: parsed.worksets,
+      createdAt: parsed.createdAt || new Date().toISOString(),
+    };
+    const nextTemplates = [...(user.workoutTemplates || []), nextTemplate];
+    const order = [...(user.workoutTemplateOrder || []), nextTemplate.id];
+    await updateCurrentUser({
+      workoutTemplates: nextTemplates,
+      workoutTemplateOrder: order,
+    });
+    setImportVisible(false);
+    setImportPayload('');
+    setImportError('');
+  };
+
   const renderTemplateCard = ({ item, drag, isActive }: RenderItemParams<WorkoutTemplate>) => {
     const isDefault = defaultTemplateIds.has(item.id);
     const preview = item.worksets.slice(0, 4);
@@ -118,6 +172,13 @@ export default function WorkoutTemplatesScreen() {
             <Pill variant={isDefault ? 'outline' : 'neutral'} style={styles.templateBadgePill}>
               <ThemedText style={styles.badgeText}>{isDefault ? 'Default' : 'Custom'}</ThemedText>
             </Pill>
+            <Pressable
+              style={styles.iconButton}
+              onPress={() => handleShareTemplate(item)}
+              accessibilityLabel="Share template"
+            >
+              <Ionicons name="share-social-outline" size={16} color={theme.colors.accentTeal} />
+            </Pressable>
             {showEditBadge ? (
               <Pressable
                 onLongPress={drag}
@@ -190,6 +251,10 @@ export default function WorkoutTemplatesScreen() {
         <Pressable style={styles.backButton} onPress={() => router.back()}>
           <ThemedText style={styles.backButtonText}>Back</ThemedText>
         </Pressable>
+        <Pressable style={styles.importButton} onPress={() => setImportVisible(true)}>
+          <Ionicons name="download-outline" size={16} color={theme.colors.textOnAccent} />
+          <ThemedText style={styles.importButtonText}>Import template</ThemedText>
+        </Pressable>
       </View>
 
       <GlassCard variant="elevated">
@@ -201,6 +266,9 @@ export default function WorkoutTemplatesScreen() {
           <View style={styles.headerBadges}>
             <View style={styles.templateBadge}>
               <ThemedText style={styles.badgeText}>Templates</ThemedText>
+            </View>
+            <View style={styles.templateBadgeSoft}>
+              <ThemedText style={styles.badgeText}>{templates.length} total</ThemedText>
             </View>
             {showEditBadge ? (
               <Pill variant="outline" style={styles.editBadge}>
@@ -281,6 +349,35 @@ export default function WorkoutTemplatesScreen() {
           setDeleteTarget(null);
         }}
       />
+      {importVisible ? (
+        <View style={styles.importOverlay}>
+          <Pressable style={styles.importBackdrop} onPress={() => setImportVisible(false)} />
+          <View style={styles.importCard}>
+            <ThemedText type="subtitle">Import shared template</ThemedText>
+            <ThemedText style={styles.mutedText}>
+              Paste the shared text to add it to your templates.
+            </ThemedText>
+            <TextInput
+              style={styles.importInput}
+              value={importPayload}
+              onChangeText={(value) => {
+                setImportPayload(value);
+                setImportError('');
+              }}
+              placeholder="Paste template data"
+              placeholderTextColor={theme.colors.mutedText}
+              multiline
+            />
+            {importError ? <ThemedText style={styles.errorText}>{importError}</ThemedText> : null}
+            <View style={styles.importActions}>
+              <Pressable style={styles.neutralButton} onPress={() => setImportVisible(false)}>
+                <ThemedText style={styles.neutralButtonText}>Cancel</ThemedText>
+              </Pressable>
+              <PrimaryButton title="Import" onPress={handleImportTemplate} />
+            </View>
+          </View>
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -330,6 +427,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.xs + 1,
     backgroundColor: 'rgba(20, 27, 60, 0.9)',
+  },
+  templateBadgeSoft: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 999,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    backgroundColor: 'rgba(10, 14, 32, 0.6)',
   },
   editBadge: {
     borderColor: 'rgba(124, 255, 196, 0.4)',
@@ -475,6 +580,68 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     fontFamily: 'Outfit-Medium',
   },
+  iconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: theme.radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: 'rgba(10, 16, 36, 0.6)',
+  },
+  importButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    borderRadius: 999,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
+    backgroundColor: theme.colors.accentBlue,
+  },
+  importButtonText: {
+    color: theme.colors.textOnAccent,
+    fontSize: 12,
+    fontFamily: 'Outfit-Medium',
+  },
+  importOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    padding: theme.spacing.lg,
+    justifyContent: 'center',
+  },
+  importBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  importCard: {
+    borderRadius: theme.radii.md,
+    padding: theme.spacing.lg,
+    gap: theme.spacing.sm,
+    backgroundColor: 'rgba(12, 16, 34, 0.95)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  importInput: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.md,
+    minHeight: 120,
+    color: theme.colors.text,
+    backgroundColor: 'rgba(10, 14, 35, 0.7)',
+    textAlignVertical: 'top',
+  },
+  importActions: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+  },
+  errorText: {
+    color: theme.colors.danger,
+  },
   mutedText: {
     color: theme.colors.mutedText,
   },
@@ -485,3 +652,5 @@ const styles = StyleSheet.create({
     height: theme.spacing.sm,
   },
 });
+
+

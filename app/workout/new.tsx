@@ -905,7 +905,7 @@ export default function NewWorkoutScreen() {
       {isEditingTemplate ? (
         <PrimaryButton title="Save template changes" onPress={handleSaveTemplate} />
       ) : (
-        <PrimaryButton title="Save day and update AlphaForm" onPress={handleSave} />
+        <PrimaryButton title="Save day and update ALPHAFORM" onPress={handleSave} />
       )}
 
       {!isEditingTemplate ? (

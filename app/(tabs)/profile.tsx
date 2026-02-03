@@ -199,7 +199,7 @@ export default function ProfileScreen() {
             <View style={styles.detailRow}>
               <ThemedText style={styles.detailLabel}>Height</ThemedText>
               <ThemedText style={styles.detailValue}>
-                {formatHeight(user)}
+                {formatHeight(user, settings.measurementUnit)}
               </ThemedText>
             </View>
             <View style={styles.detailRow}>
@@ -249,16 +249,24 @@ export default function ProfileScreen() {
   );
 }
 
-function formatHeight(user: { heightFeet?: number | null; heightInches?: number | null } | null): string {
+function formatHeight(
+  user: { heightFeet?: number | null; heightInches?: number | null } | null,
+  measurementUnit: 'in' | 'cm' | string,
+): string {
   if (!user) return '-';
-  const feet = user.heightFeet;
-  const inches = user.heightInches;
-  if (typeof feet === 'number' && typeof inches === 'number') {
-    return `${feet}' ${inches}"`;
+  const feet = typeof user.heightFeet === 'number' ? user.heightFeet : null;
+  const inches = typeof user.heightInches === 'number' ? user.heightInches : null;
+
+  // If metric display is selected, convert stored imperial height to centimeters.
+  if (measurementUnit === 'cm' && (feet !== null || inches !== null)) {
+    const totalInches = (feet ?? 0) * 12 + (inches ?? 0);
+    const cm = totalInches * 2.54;
+    return `${cm.toFixed(1)} cm`;
   }
-  if (typeof inches === 'number') {
-    return `${inches}"`;
-  }
+
+  // Default / imperial display.
+  if (feet !== null && inches !== null) return `${feet}' ${inches}"`;
+  if (inches !== null) return `${inches}"`;
   return '-';
 }
 

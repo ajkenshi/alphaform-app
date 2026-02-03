@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -35,6 +35,40 @@ export default function SettingsScreen() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showResetAppConfirm, setShowResetAppConfirm] = useState(false);
   const [infoModal, setInfoModal] = useState<InfoState>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const exportData = useAppStore((state) => state.exportData);
+  const importData = useAppStore((state) => state.importData);
+  const [confirmImport, setConfirmImport] = useState(false);
+
+  async function handleExport() {
+    setBusy(true);
+    try {
+      const payload = await exportData();
+      await Share.share({ message: payload });
+      setInfoModal({ title: 'Export ready', message: 'Shared JSON backup.' });
+    } catch {
+      setInfoModal({ title: 'Export failed', message: 'Unable to export data.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runImport() {
+    setBusy(true);
+    try {
+      await importData(importText);
+      setInfoModal({ title: 'Import complete', message: 'Local data restored.' });
+      setImportText('');
+      setImportModalOpen(false);
+    } catch {
+      setInfoModal({ title: 'Import failed', message: 'Invalid or corrupted backup JSON.' });
+    } finally {
+      setBusy(false);
+      setConfirmImport(false);
+    }
+  }
 
   if (!hydrated || loading) {
     return (
@@ -81,6 +115,17 @@ export default function SettingsScreen() {
             </View>
 
             <View style={styles.settingsOption}>
+              <ThemedText style={styles.optionLabel}>Measurement units</ThemedText>
+              <ThemedText style={styles.mutedText}>Body measurements display.</ThemedText>
+              <Pressable style={styles.selectRow} onPress={() => setMeasurementPickerOpen(true)}>
+                <ThemedText style={styles.selectText}>
+                  {settings.measurementUnit === 'cm' ? 'Centimeters (cm)' : 'Inches (in)'}
+                </ThemedText>
+                <Ionicons name="chevron-down" size={16} color={theme.colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            <View style={styles.settingsOption}>
               <ThemedText style={styles.optionLabel}>Date format</ThemedText>
               <ThemedText style={styles.mutedText}>How dates appear in logs.</ThemedText>
               <Pressable style={styles.selectRow} onPress={() => setDatePickerOpen(true)}>
@@ -106,17 +151,6 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
 
-            <View style={styles.settingsOption}>
-              <ThemedText style={styles.optionLabel}>Measurement units</ThemedText>
-              <ThemedText style={styles.mutedText}>Body measurements display.</ThemedText>
-              <Pressable style={styles.selectRow} onPress={() => setMeasurementPickerOpen(true)}>
-                <ThemedText style={styles.selectText}>
-                  {settings.measurementUnit === 'cm' ? 'Centimeters (cm)' : 'Inches (in)'}
-                </ThemedText>
-                <Ionicons name="chevron-down" size={16} color={theme.colors.textSecondary} />
-              </Pressable>
-            </View>
-
           </View>
 
           <View style={styles.settingsActions}>
@@ -130,7 +164,20 @@ export default function SettingsScreen() {
               <ThemedText style={styles.primaryButtonText}>Save changes</ThemedText>
             </Pressable>
           </View>
+        </GlassCard>
 
+        <GlassCard style={styles.settingsCard}>
+          <View style={styles.settingsHeader}>
+            <View>
+              <ThemedText type="subtitle">Maintenance</ThemedText>
+              <ThemedText style={styles.mutedText}>
+                Repair or reset your local data if something looks off.
+              </ThemedText>
+            </View>
+            <Pill variant="neutral" style={styles.badgeSoft}>
+              <ThemedText style={styles.badgeText}>Local storage</ThemedText>
+            </Pill>
+          </View>
           <View style={styles.settingsActions}>
             <Pressable
               style={styles.secondaryButton}
@@ -149,13 +196,115 @@ export default function SettingsScreen() {
           </View>
         </GlassCard>
 
+        <GlassCard style={styles.settingsCard}>
+          <View style={styles.settingsHeader}>
+            <View>
+              <ThemedText type="subtitle">Data & backup</ThemedText>
+              <ThemedText style={styles.mutedText}>
+                Export a JSON backup and import it on another device. Keep it safe.
+              </ThemedText>
+            </View>
+            <Pill variant="neutral" style={styles.badgeSoft}>
+              <ThemedText style={styles.badgeText}>Offline</ThemedText>
+            </Pill>
+          </View>
+          <View style={styles.settingsActions}>
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() => void handleExport()}
+              disabled={busy}
+            >
+              <ThemedText style={styles.secondaryButtonText}>
+                {busy ? 'Exporting...' : 'Export data'}
+              </ThemedText>
+            </Pressable>
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() => setImportModalOpen(true)}
+              disabled={busy}
+            >
+              <ThemedText style={styles.secondaryButtonText}>Import data</ThemedText>
+            </Pressable>
+          </View>
+          <ThemedText style={styles.mutedText}>
+            Tip: Share/export the JSON to email or cloud drive. On a new device, paste it here and
+            import.
+          </ThemedText>
+        </GlassCard>
+
+        <GlassCard style={styles.settingsCard}>
+          <View style={styles.settingsHeader}>
+            <View>
+              <ThemedText type="subtitle">Policies</ThemedText>
+              <ThemedText style={styles.mutedText}>
+                View our Privacy Policy and Terms of Service (public URLs and in-app copies).
+              </ThemedText>
+            </View>
+            <Pill variant="neutral" style={styles.badgeSoft}>
+              <ThemedText style={styles.badgeText}>Compliance</ThemedText>
+            </Pill>
+          </View>
+          <View style={styles.settingsActions}>
+            <Pressable style={styles.secondaryButton} onPress={() => router.push('/legal/privacy')}>
+              <ThemedText style={styles.secondaryButtonText}>Privacy Policy</ThemedText>
+            </Pressable>
+            <Pressable style={styles.secondaryButton} onPress={() => router.push('/legal/terms')}>
+              <ThemedText style={styles.secondaryButtonText}>Terms of Service</ThemedText>
+            </Pressable>
+          </View>
+          <ThemedText style={styles.mutedText}>
+            These must be linked in your store listings. Host the same text at a public URL (e.g.,
+            your site or GitHub Pages) and reuse it here.
+          </ThemedText>
+        </GlassCard>
+
+        {importModalOpen ? (
+          <GlassCard style={styles.settingsCard}>
+            <ThemedText type="subtitle">Import backup</ThemedText>
+            <ThemedText style={styles.mutedText}>
+              Paste your backup JSON below, then confirm to replace local data.
+            </ThemedText>
+            <TextInput
+              value={importText}
+              onChangeText={setImportText}
+              placeholder="Paste backup JSON"
+              placeholderTextColor={theme.colors.mutedText}
+              multiline
+              style={styles.importInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <View style={styles.settingsActions}>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => {
+                  setImportModalOpen(false);
+                  setImportText('');
+                }}
+                disabled={busy}
+              >
+                <ThemedText style={styles.secondaryButtonText}>Cancel</ThemedText>
+              </Pressable>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => setConfirmImport(true)}
+                disabled={busy || !importText.trim()}
+              >
+                <ThemedText style={styles.secondaryButtonText}>
+                  {busy ? 'Importing...' : 'Confirm import'}
+                </ThemedText>
+              </Pressable>
+            </View>
+          </GlassCard>
+        ) : null}
+
         <View style={styles.settingsAside}>
           <GlassCard style={styles.settingsSummaryCard}>
             <ThemedText type="defaultSemiBold">What changes here</ThemedText>
             <View style={styles.summaryList}>
-              <ThemedText style={styles.mutedText}>• Units affect weight + body comp charts.</ThemedText>
-              <ThemedText style={styles.mutedText}>• Measurement units apply to body stats.</ThemedText>
-              <ThemedText style={styles.mutedText}>• Date format updates history and logs.</ThemedText>
+              <ThemedText style={styles.mutedText}>- Units affect weight + body comp charts.</ThemedText>
+              <ThemedText style={styles.mutedText}>- Measurement units apply to body stats.</ThemedText>
+              <ThemedText style={styles.mutedText}>- Date format updates history and logs.</ThemedText>
             </View>
           </GlassCard>
           <GlassCard style={styles.settingsSummaryCard}>
@@ -260,6 +409,14 @@ export default function SettingsScreen() {
           setInfoModal({ title: 'App reset', message: 'Local data cleared.' });
           router.replace({ pathname: '/onboarding' });
         }}
+      />
+      <ConfirmModal
+        visible={confirmImport}
+        title="Import backup?"
+        message="This replaces all local data on this device with the backup."
+        confirmText="Import"
+        onCancel={() => setConfirmImport(false)}
+        onConfirm={() => void runImport()}
       />
       <InfoModal
         visible={Boolean(infoModal)}
@@ -383,4 +540,17 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xs,
     gap: theme.spacing.xs,
   },
+  importInput: {
+    minHeight: 140,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: theme.radii.sm,
+    padding: theme.spacing.md,
+    textAlignVertical: 'top',
+    backgroundColor: 'rgba(10, 14, 35, 0.7)',
+    color: theme.colors.text,
+  },
 });
+
+
+

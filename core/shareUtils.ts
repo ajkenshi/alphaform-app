@@ -9,7 +9,7 @@ export async function generateRecapImageAsync(target: CaptureTarget): Promise<st
 }
 
 export async function shareImageAsync(fileUri: string): Promise<void> {
-  await Share.share({ url: fileUri, message: 'AlphaForm recap', title: 'AlphaForm recap' });
+  await Share.share({ url: fileUri, message: 'ALPHAFORM recap', title: 'ALPHAFORM recap' });
 }
 
 export async function saveImageToGalleryAsync(fileUri: string): Promise<void> {
